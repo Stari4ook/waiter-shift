@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Моя смена">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <title>Моя смена</title>
+</head>
+<body>
+  <header class="top">
+    <div><span class="eyebrow">ЛИЧНЫЙ УЧЁТ</span><h1>Моя смена</h1><p>Часы, зарплата и чаевые. Без ресторанной бухгалтерской магии.</p></div>
+    <div class="status" id="status">Локально сохранено</div>
+  </header>
+  <main>
+    <section class="summary">
+      <article class="metric"><span>Отработано всего</span><strong id="totalHours">0 ч 00 мин</strong></article>
+      <article class="metric"><span>Начислено за смены</span><strong id="totalWages">€0.00</strong></article>
+      <article class="metric"><span>Фактически получил чаевых</span><strong id="totalActual">€0.00</strong></article>
+    </section>
+
+    <section class="panel">
+      <div class="section-title"><div><span class="eyebrow">01 / НАСТРОЙКИ</span><h2>Оплата</h2></div></div>
+      <div class="field-grid">
+        <label>Ставка за час
+          <div class="input-wrap"><input id="hourlyRate" type="number" min="0" step="0.01" value="6.00"><span>€ / ч</span></div>
+        </label>
+        <label>Валюта
+          <select id="currency"><option value="€">EUR (€)</option><option value="$">USD ($)</option><option value="£">GBP (£)</option><option value="₽">RUB (₽)</option></select>
+        </label>
+      </div>
+      <p class="hint">Укажи свою часовую ставку. Начисление за смену считается как часы × ставка, без налогов и удержаний.</p>
+    </section>
+
+    <section class="panel">
+      <div class="section-title"><div><span class="eyebrow">02 / НОВАЯ ЗАПИСЬ</span><h2>Смена</h2></div></div>
+      <form id="shiftForm">
+        <div class="field-grid">
+          <label>Дата смены<input id="shiftDate" type="date" required></label>
+          <label>Начало<input id="startTime" type="time" value="10:00" required></label>
+          <label>Окончание<input id="endTime" type="time" value="22:00" required></label>
+        </div>
+        <div class="tip-grid">
+          <label>Личные чаевые <small>Сколько чаевых ты заработал лично до деления общего чая</small><div class="input-wrap"><input id="personalTips" type="number" min="0" step="0.01" value="0"><span class="currency">€</span></div></label>
+          <label>Фактически получил <small>Сколько денег из общего чая реально выдали тебе</small><div class="input-wrap"><input id="actualTips" type="number" min="0" step="0.01" value="0"><span class="currency">€</span></div></label>
+        </div>
+        <label>Заметка <input id="note" type="text" maxlength="120" placeholder="Например: вечерняя смена"></label>
+        <div class="preview" id="preview">Продолжительность: <b>12 ч 00 мин</b><span>Зарплата за смену: <b>€72.00</b></span></div>
+        <button class="primary" type="submit">＋ Сохранить смену</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="section-title"><div><span class="eyebrow">03 / ИСТОРИЯ</span><h2>Мои смены</h2></div><button class="text-button" id="exportBtn" type="button">Экспорт CSV ↓</button></div>
+      <div id="shiftList" class="shift-list"><div class="empty">Пока смен нет. Добавь первую выше 👆</div></div>
+    </section>
+    <footer>Данные хранятся на этом устройстве в браузере. Экспортируй CSV для резервной копии.</footer>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>
