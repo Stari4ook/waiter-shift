@@ -11,7 +11,7 @@ let shifts = safeParse('waiter-shifts-v1', []);
 let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
-let calendarMonth = todayKey.slice(0,7), selectedDate=todayKey, editingId=null;
+let calendarMonth = todayKey.slice(0,7), scheduleMonth = todayKey.slice(0,7), selectedDate=todayKey, editingId=null;
 let activeTab='home', statMonth=todayKey.slice(0,7), compareA='', compareB='';
 const money = n => `${Math.round(Number(n)||0).toLocaleString('ru-RU')} ₽`;
 const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
