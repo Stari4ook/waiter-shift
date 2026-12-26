@@ -47,7 +47,19 @@ const shiftMins = s => Number(s.mins)||minsBetween(s.start,s.end);
 const getShift = key => shifts.find(s=>s.date===key);
 const planned = key => schedule[key]===true;
 const missed = key => schedule[key+'__missed']===true;
-const saveAll = () => {localStorage.setItem('waiter-shifts-v1',JSON.stringify(shifts));localStorage.setItem('waiter-schedule-v1',JSON.stringify(schedule));$('saveStatus').textContent='Сохранено';};
+const saveAll = () => {
+ try{
+  localStorage.setItem('waiter-shifts-v1',JSON.stringify(shifts));
+  localStorage.setItem('waiter-schedule-v1',JSON.stringify(schedule));
+  $('saveStatus').textContent='Сохранено';
+  return true;
+ }catch(err){
+  $('saveStatus').textContent='Ошибка сохранения';
+  console.error('Waiter Shift storage error',err);
+  alert('Не удалось сохранить данные в браузере. Проверь свободное место и настройки хранения сайта.');
+  return false;
+ }
+};
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function monthStats(key){
  const arr=shifts.filter(s=>monthKey(s.date)===key);
@@ -119,7 +131,7 @@ function renderStats(){
  const st=monthStats(statMonth),diff=st.actual-st.personal;
  $('statPersonal').textContent=money(st.personal);$('statActual').textContent=money(st.actual);
  $('statDiff').textContent=(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
- $('statDiff').className=diff>0?'positive-text':diff<0?'negative-text':'';
+ $('statDiff').className='stats-total '+(diff>0?'positive-text':diff<0?'negative-text':'neutral-text');
  $('statHours').textContent=st.hours.toFixed(1).replace('.',',')+' ч';$('statCount').textContent=st.count;
  const recent=keys.slice(-6),max=Math.max(1,...recent.flatMap(k=>{let x=monthStats(k);return [x.personal,x.actual]}));
  $('bars').innerHTML=recent.map(k=>{let x=monthStats(k);return `<div class="bar-group"><div class="bars"><i class="bar personal-bar" title="Личные: ${money(x.personal)}" style="height:${Math.max(3,x.personal/max*100)}%"></i><i class="bar actual-bar" title="Фактические: ${money(x.actual)}" style="height:${Math.max(3,x.actual/max*100)}%"></i></div><small>${parseDate(k+'-01').toLocaleDateString('ru-RU',{month:'short'})}</small></div>`;}).join('')||'<p class="muted">Данные появятся после первых смен.</p>';
@@ -142,12 +154,30 @@ function renderStats(){
 }
 function switchTab(tab){activeTab=tab;document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='stats')renderStats();if(tab==='archive')renderArchive();}
 function renderArchive(){$('archiveCount').textContent=`Смен в архиве: ${shifts.length}`;$('archiveSchema').textContent=`Формат архива: ${ARCHIVE_SCHEMA}`;}
-function downloadJSON(){
+async function downloadJSON(){
  const data={app:'waiter-shift',schemaVersion:ARCHIVE_SCHEMA,appVersion:APP_VERSION,build:BUILD_NUMBER,createdAt:new Date().toISOString(),shifts:shifts.map(s=>normalizeShift(s,true)),schedule:normalizeSchedule(schedule),settings:{}};
+ const filename=`waiter-shift-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);
- a.download=`waiter-shift-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;a.click();
- setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+ try{
+  const file=new File([blob],filename,{type:'application/json'});
+  if(navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))){
+   await navigator.share({files:[file],title:'Waiter Shift: резервная копия'});
+   if($('backupStatus'))$('backupStatus').textContent='Архив подготовлен. Выбери «Сохранить в Файлы» или другое место.';
+   return;
+  }
+ }catch(err){
+  if(err?.name==='AbortError')return;
+  console.warn('Share sheet unavailable, using download fallback',err);
+ }
+ try{
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=filename;a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+  if($('backupStatus'))$('backupStatus').textContent='Файл архива подготовлен для скачивания.';
+ }catch(err){
+  if($('backupStatus'))$('backupStatus').textContent='Не удалось создать файл. Попробуй другой браузер.';
+  alert('Браузер не смог подготовить файл архива: '+(err?.message||'ошибка'));
+ }
 }
 function importJSON(file,mode){
  const r=new FileReader();
@@ -183,8 +213,29 @@ function importJSON(file,mode){
  r.onerror=()=>alert('Не удалось прочитать выбранный файл.');
  r.readAsText(file);
 }
-$('shiftForm').addEventListener('submit',e=>{e.preventDefault();const date=$('shiftDate').value;if(!date)return;const start=$('startTime').value,end=$('endTime').value;const item={id:editingId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),date,start,end,mins:minsBetween(start,end),personal:Number($('personalTips').value||0),actual:Number($('actualTips').value||0),note:$('note').value.trim(),created:Date.now()};if(editingId)shifts=shifts.map(s=>String(s.id)===String(editingId)?item:s);else shifts.push(item);delete schedule[date+'__missed'];saveAll();selectedDate=date;calendarMonth=monthKey(date);homeMonth=monthKey(date);closeForm();renderHome();renderStats();downloadPrompt();});
-function downloadPrompt(){if(confirm('Смена сохранена. Сохранить полный архив JSON сейчас?'))downloadJSON();}
+$('shiftForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ try{
+  const date=$('shiftDate').value,start=$('startTime').value,end=$('endTime').value;
+  if(!date||!start||!end){alert('Заполни дату, время прихода и ухода.');return;}
+  const personal=Number($('personalTips').value||0),actual=Number($('actualTips').value||0);
+  if(!Number.isFinite(personal)||personal<0||!Number.isFinite(actual)||actual<0){alert('Чаевые должны быть неотрицательными числами.');return;}
+  const item={id:editingId||makeId(),date,start,end,mins:minsBetween(start,end),personal,actual,note:$('note').value.trim(),created:Date.now()};
+  const previous=shifts;
+  if(editingId)shifts=shifts.map(s=>String(s.id)===String(editingId)?item:s);
+  else shifts=[...shifts,item];
+  const oldSchedule={...schedule};delete schedule[date+'__missed'];
+  if(!saveAll()){shifts=previous;schedule=oldSchedule;return;}
+  selectedDate=date;calendarMonth=monthKey(date);homeMonth=monthKey(date);
+  closeForm();renderHome();renderStats();renderArchive();
+  if(!editingId)offerBackup();
+ }catch(err){console.error('Shift save failed',err);alert('Не удалось сохранить смену: '+(err?.message||'неизвестная ошибка'));}
+});
+function offerBackup(){
+ const offer=$('backupOffer');if(!offer)return;
+ offer.classList.remove('hidden');
+ offer.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
 function syncQuickTimeSelection(target){
  const input=$(target);
  document.querySelectorAll(`[data-time-target="${target}"]`).forEach(btn=>{
@@ -194,6 +245,7 @@ function syncQuickTimeSelection(target){
  });
 }
 function syncAllQuickTimes(){syncQuickTimeSelection('startTime');syncQuickTimeSelection('endTime');}
+$('backupOfferBtn')?.addEventListener('click',()=>downloadJSON());$('dismissBackupOffer')?.addEventListener('click',()=> $('backupOffer').classList.add('hidden'));
 $('cancelEdit').onclick=closeForm;
 $('startTime').oninput=()=>{preview();syncQuickTimeSelection('startTime');};
 $('endTime').oninput=()=>{preview();syncQuickTimeSelection('endTime');};
@@ -212,7 +264,7 @@ $('scheduleNext').onclick=()=>{let d=parseDate(scheduleMonth+'-01');d.setMonth(d
 $('toggleDetails').onclick=()=>{$('monthDetails').classList.toggle('hidden');$('toggleDetails').textContent=$('monthDetails').classList.contains('hidden')?'Показать суммы и часы ↓':'Скрыть суммы и часы ↑';};
 $('toggleSchedule').onclick=()=>{$('schedulePanel').classList.toggle('hidden');$('toggleSchedule').textContent=$('schedulePanel').classList.contains('hidden')?'График работы ＋':'Свернуть график работы −';};
 $('exportCSV').onclick=()=>{const rows=[['Дата','Начало','Окончание','Минуты','Личные чаевые','Фактические чаевые','Заметка'],...shifts.map(s=>[s.date,s.start,s.end,shiftMins(s),s.personal,s.actual,s.note])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='waiter-shift.csv';a.click();};
-$('backupBtn').onclick=downloadJSON;$('restoreReplace').onclick=()=>$('restoreFile').click();$('restoreMerge').onclick=()=>{$('restoreMode').value='merge';$('restoreFile').click();};$('restoreReplace').addEventListener('click',()=>{$('restoreMode').value='replace';});
+$('backupBtn').addEventListener('click',()=>downloadJSON());$('restoreReplace').onclick=()=>$('restoreFile').click();$('restoreMerge').onclick=()=>{$('restoreMode').value='merge';$('restoreFile').click();};$('restoreReplace').addEventListener('click',()=>{$('restoreMode').value='replace';});
 $('restoreFile').onchange=e=>{const f=e.target.files[0];if(f)importJSON(f,$('restoreMode').value);e.target.value='';};
 $('compareA').onchange=e=>{compareA=e.target.value;renderStats();};$('compareB').onchange=e=>{compareB=e.target.value;renderStats();};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
