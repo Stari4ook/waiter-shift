@@ -58,7 +58,7 @@ function renderHome(){
  $('monthName').textContent=monthLabel(homeMonth);
  $('difference').textContent=(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
  $('difference').className='difference '+(diff>0?'positive':diff<0?'negative':'neutral');
- $('differenceMood').textContent=diff>0?'↑ Фактические чаевые выше личных':diff<0?'↓ Фактические чаевые ниже личных':'Чаевые совпадают';
+ $('differenceMood').textContent=diff>0?'😊 Фактические чаевые выше личных':diff<0?'😔 Фактические чаевые ниже личных':'😐 Личные и фактические чаевые совпадают';
  $('personalMonth').textContent=money(st.personal);$('actualMonth').textContent=money(st.actual);$('hoursMonth').textContent=`${st.hours.toFixed(1).replace('.',',')} ч`;
  $('toggleDetails').textContent=$('monthDetails').classList.contains('hidden')?'Показать суммы и часы ↓':'Скрыть суммы и часы ↑';
  renderCalendar();renderSelected();renderHistory();
@@ -86,7 +86,7 @@ function renderSelected(){
 function renderHistory(){
  const list=$('history');const arr=[...shifts].sort((a,b)=>b.date.localeCompare(a.date));
  if(!arr.length){list.innerHTML='<p class="empty">Смен пока нет. Добавь первую.</p>';return;}
- list.innerHTML=arr.map(s=>`<article class="history-card"><div class="history-top"><div><b>${fmtDate(s.date)}</b><small>${s.start}–${s.end} · ${durationText(shiftMins(s))}</small></div><span>${money(s.actual)}</span></div><div class="history-bottom">Личные ${money(s.personal)} · Фактические ${money(s.actual)}</div><div class="actions"><button class="soft-btn" data-edit="${esc(s.id)}">Изменить</button><button class="delete-btn" data-delete="${esc(s.id)}">Удалить</button></div></article>`).join('');
+ list.innerHTML=arr.map(s=>{const delta=Number(s.actual||0)-Number(s.personal||0);return `<article class="history-card"><div class="history-top"><div><b>${fmtDate(s.date)}</b><small>${s.start}–${s.end} · ${durationText(shiftMins(s))}</small></div><span>${money(s.actual)}<small class="history-delta ${delta>0?'positive':delta<0?'negative':'neutral'}">Разница ${delta>0?'+':delta<0?'−':''}${money(Math.abs(delta))}</small></span></div><div class="history-bottom">Личные ${money(s.personal)} · Фактические ${money(s.actual)}</div><div class="actions"><button class="soft-btn" data-edit="${esc(s.id)}">Изменить</button><button class="delete-btn" data-delete="${esc(s.id)}">Удалить</button></div></article>`}).join('');
  list.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const s=shifts.find(x=>String(x.id)===b.dataset.edit);if(s){switchTab('home');openForm(s.date,true);}});
  list.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{if(confirm('Удалить эту смену?')){shifts=shifts.filter(x=>String(x.id)!==b.dataset.delete);saveAll();renderHome();renderStats();}});
 }
@@ -189,7 +189,7 @@ function syncQuickTimeSelection(target){
  const input=$(target);
  document.querySelectorAll(`[data-time-target="${target}"]`).forEach(btn=>{
   const selected=btn.dataset.time===input.value;
-  btn.classList.toggle('selected-time',selected);
+  btn.classList.toggle('selected-time',selected);btn.classList.toggle('is-selected',selected);
   btn.setAttribute('aria-pressed',selected?'true':'false');
  });
 }
