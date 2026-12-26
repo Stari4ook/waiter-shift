@@ -14,52 +14,74 @@
 </head>
 <body>
   <header class="top">
-    <div><span class="eyebrow">ЛИЧНЫЙ УЧЁТ</span><h1>Моя смена</h1><p>Часы, зарплата и чаевые. Без ресторанной бухгалтерской магии.</p></div>
+    <div><span class="eyebrow">ЛИЧНЫЙ УЧЁТ</span><h1>Моя смена</h1><p>Календарь, график и учёт смен.</p></div>
     <div class="status" id="status">Локально сохранено</div>
   </header>
   <main>
-    <section class="summary">
-      <article class="metric"><span>Отработано всего</span><strong id="totalHours">0 ч 00 мин</strong></article>
-      <article class="metric"><span>Начислено за смены</span><strong id="totalWages">€0.00</strong></article>
-      <article class="metric"><span>Фактически получил чаевых</span><strong id="totalActual">€0.00</strong></article>
-    </section>
-
     <section class="panel">
-      <div class="section-title"><div><span class="eyebrow">01 / НАСТРОЙКИ</span><h2>Оплата</h2></div></div>
-      <div class="field-grid">
-        <label>Ставка за час
-          <div class="input-wrap"><input id="hourlyRate" type="number" min="0" step="0.01" value="6.00"><span>€ / ч</span></div>
-        </label>
-        <label>Валюта
-          <select id="currency"><option value="€">EUR (€)</option><option value="$">USD ($)</option><option value="£">GBP (£)</option><option value="₽">RUB (₽)</option></select>
-        </label>
+      <div class="section-title">
+        <div><span class="eyebrow">01 / ГРАФИК</span><h2>Рабочие дни месяца</h2></div>
+        <div class="month-nav"><button class="nav-btn" id="schedulePrev" type="button" aria-label="Предыдущий месяц">‹</button><b id="scheduleMonthLabel"></b><button class="nav-btn" id="scheduleNext" type="button" aria-label="Следующий месяц">›</button></div>
       </div>
-      <p class="hint">Укажи свою часовую ставку. Начисление за смену считается как часы × ставка, без налогов и удержаний.</p>
+      <p class="hint">Нажимай на даты, чтобы переключать рабочий день и выходной. Изменения сохраняются автоматически.</p>
+      <div class="weekday-row"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+      <div class="calendar" id="scheduleCalendar"></div>
+      <div class="legend"><span><i class="dot planned"></i> Рабочий день</span><span><i class="dot off"></i> Выходной</span></div>
     </section>
 
     <section class="panel">
-      <div class="section-title"><div><span class="eyebrow">02 / НОВАЯ ЗАПИСЬ</span><h2>Смена</h2></div></div>
+      <div class="section-title">
+        <div><span class="eyebrow">02 / КАЛЕНДАРЬ</span><h2>Мои смены</h2></div>
+        <div class="month-nav"><button class="nav-btn" id="calendarPrev" type="button" aria-label="Предыдущий месяц">‹</button><b id="calendarMonthLabel"></b><button class="nav-btn" id="calendarNext" type="button" aria-label="Следующий месяц">›</button></div>
+      </div>
+      <div class="weekday-row"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
+      <div class="calendar" id="workCalendar"></div>
+      <div class="legend">
+        <span><i class="dot done"></i> Отработана</span>
+        <span><i class="dot planned"></i> Запланирована</span>
+        <span><i class="dot missed"></i> Пропущена</span>
+      </div>
+      <div id="selectedDay" class="selected-day">Выбери дату в календаре, чтобы посмотреть смену.</div>
+    </section>
+
+    <section class="panel" id="shiftPanel">
+      <div class="section-title"><div><span class="eyebrow">03 / ЗАПИСЬ</span><h2 id="formTitle">Смена</h2></div><button class="text-button hidden" id="cancelEdit" type="button">Отмена</button></div>
+      <div id="plannedPrompt" class="planned-prompt hidden">
+        <b>Сегодня по графику рабочий день.</b>
+        <span>Заполни смену или отметь, что она не состоялась.</span>
+        <button class="secondary" id="markMissed" type="button">Смены не было</button>
+      </div>
       <form id="shiftForm">
         <div class="field-grid">
           <label>Дата смены<input id="shiftDate" type="date" required></label>
-          <label>Начало<input id="startTime" type="time" value="10:00" required></label>
-          <label>Окончание<input id="endTime" type="time" value="22:00" required></label>
+          <label>Начало<input id="startTime" type="time" value="11:00" required></label>
+          <label>Окончание<input id="endTime" type="time" value="23:00" required></label>
+        </div>
+        <div class="quick-block">
+          <span class="quick-label">Быстрое время прихода</span>
+          <div class="quick-options" id="startQuick">
+            <button type="button" data-time="10:30">10:30</button><button type="button" data-time="11:00">11:00</button><button type="button" data-time="11:30">11:30</button><button type="button" data-custom>Своё время</button>
+          </div>
+          <span class="quick-label">Быстрое время ухода</span>
+          <div class="quick-options" id="endQuick">
+            <button type="button" data-time="23:00">23:00</button><button type="button" data-time="23:30">23:30</button><button type="button" data-time="00:00">00:00</button><button type="button" data-custom>Своё время</button>
+          </div>
         </div>
         <div class="tip-grid">
-          <label>Личные чаевые <small>Сколько чаевых ты заработал лично до деления общего чая</small><div class="input-wrap"><input id="personalTips" type="number" min="0" step="0.01" value="0"><span class="currency">€</span></div></label>
-          <label>Фактически получил <small>Сколько денег из общего чая реально выдали тебе</small><div class="input-wrap"><input id="actualTips" type="number" min="0" step="0.01" value="0"><span class="currency">€</span></div></label>
+          <label>Личные чаевые <small>Сколько чаевых заработал лично</small><div class="input-wrap"><input id="personalTips" type="number" min="0" step="0.01" placeholder="0"></div></label>
+          <label>Фактически получил <small>Сколько реально получил из общего пула</small><div class="input-wrap"><input id="actualTips" type="number" min="0" step="0.01" placeholder="0"></div></label>
         </div>
         <label>Заметка <input id="note" type="text" maxlength="120" placeholder="Например: вечерняя смена"></label>
-        <div class="preview" id="preview">Продолжительность: <b>12 ч 00 мин</b><span>Зарплата за смену: <b>€72.00</b></span></div>
-        <button class="primary" type="submit">＋ Сохранить смену</button>
+        <div class="preview" id="preview">Продолжительность: <b>12 ч 00 мин</b></div>
+        <button class="primary" type="submit" id="saveShiftBtn">＋ Сохранить смену</button>
       </form>
     </section>
 
     <section class="panel">
-      <div class="section-title"><div><span class="eyebrow">03 / ИСТОРИЯ</span><h2>Мои смены</h2></div><button class="text-button" id="exportBtn" type="button">Экспорт CSV ↓</button></div>
-      <div id="shiftList" class="shift-list"><div class="empty">Пока смен нет. Добавь первую выше 👆</div></div>
+      <div class="section-title"><div><span class="eyebrow">04 / ИСТОРИЯ</span><h2>Записи</h2></div><button class="text-button" id="exportBtn" type="button">Экспорт CSV ↓</button></div>
+      <div id="shiftList" class="shift-list"><div class="empty">Пока смен нет.</div></div>
     </section>
-    <footer>Данные хранятся на этом устройстве в браузере. Экспортируй CSV для резервной копии.</footer>
+    <footer>Данные хранятся на этом устройстве в браузере. На следующем этапе добавим полноценные архивы.</footer>
   </main>
   <script src="./app.js"></script>
 </body>
