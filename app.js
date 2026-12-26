@@ -165,7 +165,15 @@ function renderStats(){
   ['Количество смен',String(a.count),String(b.count)]
  ].map(([label,av,bv])=>`<div class="compare-row"><span>${label}</span><b>${av}</b><b>${bv}</b></div>`).join('');
 }
-function switchTab(tab){activeTab=tab;document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='stats')renderStats();if(tab==='archive')renderArchive();}
+function switchTab(tab){
+ const keepY=window.scrollY||document.documentElement.scrollTop||0;
+ activeTab=tab;
+ document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ if(tab==='stats')renderStats();
+ if(tab==='archive')renderArchive();
+ requestAnimationFrame(()=>{window.scrollTo({top:keepY,left:0,behavior:'auto'});});
+}
 function renderArchive(){$('archiveCount').textContent=`Смен в архиве: ${shifts.length}`;$('archiveSchema').textContent=`Формат архива: ${ARCHIVE_SCHEMA}`;}
 function makeArchivePayload(){
  return {
@@ -343,6 +351,22 @@ $('cancelRestore').addEventListener('click',()=>{
 });
 $('compareA').onchange=e=>{compareA=e.target.value;renderStats();};$('compareB').onchange=e=>{compareB=e.target.value;renderStats();};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
-if('serviceWorker'in navigator){window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js');if(reg.waiting)$('updateBanner').classList.remove('hidden');reg.addEventListener('updatefound',()=>{const w=reg.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').classList.remove('hidden');});});setInterval(()=>reg.update().catch(()=>{}),60*60*1000);}catch(e){console.warn('SW registration failed',e);}});navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload());}
+if('serviceWorker' in navigator){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+   if(reg.waiting)$('updateBanner').classList.remove('hidden');
+   reg.addEventListener('updatefound',()=>{
+    const worker=reg.installing;
+    worker?.addEventListener('statechange',()=>{
+     if(worker.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').classList.remove('hidden');
+    });
+   });
+   window.setInterval(()=>reg.update().catch(()=>{}),6*60*60*1000);
+  }).catch(error=>console.warn('SW registration failed',error));
+ });
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(!window.__waiterSwReloaded){window.__waiterSwReloaded=true;location.reload();}
+ });
+}
 $('applyUpdate').onclick=async()=>{const reg=await navigator.serviceWorker.getRegistration();if(reg?.waiting){reg.waiting.postMessage({type:'SKIP_WAITING'});}else{location.reload();}};
 renderHome();renderSchedule();renderStats();renderArchive();preview();

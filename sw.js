@@ -1,11 +1,67 @@
-const CACHE='waiter-shift-v4.2.1';
-const ASSETS=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon-180.png'];
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
-self.addEventListener('message',event=>{if(event.data&&event.data.type==='SKIP_WAITING')self.skipWaiting();});
+const CACHE='waiter-shift-v4.2.6-build426';
+const SHELL=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon-180.png'];
+
+self.addEventListener('install',event=>{
+ event.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await Promise.all(SHELL.map(async path=>{
+   try{
+    const response=await fetch(path,{cache:'reload'});
+    if(response.ok) await cache.put(path,response);
+   }catch(error){ /* A single unavailable asset must not brick installation. */ }
+  }));
+  await self.skipWaiting();
+ })());
+});
+
+self.addEventListener('activate',event=>{
+ event.waitUntil((async()=>{
+  const keys=await caches.keys();
+  await Promise.all(keys.filter(key=>key.startsWith('waiter-shift-')&&key!==CACHE).map(key=>caches.delete(key)));
+  await self.clients.claim();
+ })());
+});
+
+self.addEventListener('message',event=>{
+ if(event.data&&event.data.type==='SKIP_WAITING') self.skipWaiting();
+});
+
 self.addEventListener('fetch',event=>{
- const req=event.request;const url=new URL(req.url);
- if(req.method!=='GET'||url.origin!==location.origin)return;
- if(req.mode==='navigate'){event.respondWith(fetch(req).then(response=>{const copy=response.clone();caches.open(CACHE).then(cache=>cache.put('./index.html',copy));return response;}).catch(()=>caches.match('./index.html')));return;}
- event.respondWith(caches.match(req).then(cached=>{const fresh=fetch(req).then(response=>{if(response.ok)caches.open(CACHE).then(cache=>cache.put(req,response.clone()));return response;}).catch(()=>cached);return cached||fresh;}));
+ const request=event.request;
+ const url=new URL(request.url);
+ if(request.method!=='GET'||url.origin!==self.location.origin) return;
+
+ if(request.mode==='navigate'){
+  event.respondWith((async()=>{
+   const cache=await caches.open(CACHE);
+   try{
+    const network=fetch(request);
+    const timeout=new Promise((_,reject)=>setTimeout(()=>reject(new Error('Navigation timeout')),3500));
+    const response=await Promise.race([network,timeout]);
+    if(response&&response.ok) cache.put('./index.html',response.clone()).catch(()=>{});
+    return response;
+   }catch(error){
+    const cached=await cache.match('./index.html')||await caches.match('./index.html');
+    if(cached) return cached;
+    return new Response('Приложение временно недоступно. Проверь подключение к интернету и обнови страницу.',{
+     status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}
+    });
+   }
+  })());
+  return;
+ }
+
+ const isShell=SHELL.some(path=>new URL(path,self.location.href).href===url.href);
+ if(isShell){
+  event.respondWith((async()=>{
+   const cache=await caches.open(CACHE);
+   const cached=await cache.match(request)||await cache.match(url.pathname.split('/').pop()===''?'./':'./'+url.pathname.split('/').pop());
+   if(cached) return cached;
+   try{
+    const response=await fetch(request);
+    if(response.ok) cache.put(request,response.clone()).catch(()=>{});
+    return response;
+   }catch(error){return new Response('',{status:504,statusText:'Offline asset unavailable'});}
+  })());
+ }
 });
