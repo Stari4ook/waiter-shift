@@ -21,3 +21,22 @@
 .positive-text{color:var(--green)!important}
 .negative-text{color:var(--red)!important}
 @media(max-width:420px){.hero-top>span:first-child{font-size:8px;max-width:42%}.home-month-controls{gap:3px;font-size:9px}.home-month-controls button{width:22px;height:22px}.compare-header,.compare-row{grid-template-columns:1.05fr 1fr 1fr;gap:4px;padding:9px 0}.compare-row b{font-size:9px}}
+
+/* Waiter Shift 4.0.0: visible selected quick-time state */
+.quick-times button.selected-time{
+ background:#66518f;
+ border-color:#c3a9ff;
+ color:#fff;
+ box-shadow:0 0 0 2px rgba(183,160,255,.22), inset 0 0 0 1px rgba(255,255,255,.08);
+}
+.quick-times button:focus-visible{outline:2px solid #d5c5ff;outline-offset:2px}
+.quick-times button{min-height:34px;touch-action:manipulation}
+.form-grid,.tips-grid,.compare-selects,.compare-header,.compare-row{min-width:0}
+.form-grid>label,.tips-grid>label{min-width:0}
+.form-grid input,.tips-grid input,.compare-selects select{max-width:100%;min-width:0}
+@media(max-width:360px){
+ .quick-times{gap:3px}
+ .quick-times button{font-size:9px;padding:7px 1px}
+ .form-grid{gap:9px}
+ .section-block{min-width:0}
+}

@@ -11,6 +11,33 @@ let shifts = safeParse('waiter-shifts-v1', []);
 let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
+const APP_VERSION='4.0.0', BUILD_NUMBER='400', ARCHIVE_SCHEMA=3;
+const makeId = () => (globalThis.crypto?.randomUUID?.() || `ws-${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
+const validDateKey = v => { if(typeof v!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(v))return false; const [y,m,d]=v.split('-').map(Number); const x=new Date(y,m-1,d); return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d; };
+const validTime = v => typeof v==='string' && /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(v);
+const legacyFingerprint = s => [s.date,s.start,s.end,Number(s.personal||0),Number(s.actual||0),String(s.note||'').trim()].join('|');
+function normalizeShift(s, assignId=true){
+ if(!s || typeof s!=='object' || Array.isArray(s)) throw Error('В архиве найдена некорректная запись смены.');
+ if(!validDateKey(s.date) || !validTime(s.start) || !validTime(s.end)) throw Error('У смены неверная дата или время.');
+ const personal=Number(s.personal??0), actual=Number(s.actual??0);
+ if(!Number.isFinite(personal)||personal<0||!Number.isFinite(actual)||actual<0) throw Error('Чаевые должны быть неотрицательными числами.');
+ if(s.note!=null && typeof s.note!=='string') throw Error('Некорректная заметка в смене.');
+ const id=(typeof s.id==='string'||typeof s.id==='number') && String(s.id).trim()?String(s.id):null;
+ return {id:id||(assignId?makeId():null),date:s.date,start:s.start,end:s.end,mins:minsBetween(s.start,s.end),personal,actual,note:String(s.note||''),created:Number.isFinite(Number(s.created))?Number(s.created):Date.now()};
+}
+function normalizeSchedule(value){
+ if(!value || typeof value!=='object' || Array.isArray(value)) throw Error('Некорректный календарь графика.');
+ const out={};
+ for(const [key,val] of Object.entries(value)){
+  const date=key.endsWith('__missed')?key.slice(0,-8):key;
+  if(!validDateKey(date) || typeof val!=='boolean') throw Error('В архиве найдена некорректная отметка графика.');
+  if(val) out[key]=true;
+ }
+ return out;
+}
+shifts=shifts.filter(s=>s&&typeof s==='object').map(s=>{try{return normalizeShift(s,true)}catch{return null}}).filter(Boolean);
+schedule=(()=>{try{return normalizeSchedule(schedule)}catch{return {}}})();
+if(shifts.length) { localStorage.setItem('waiter-shifts-v1',JSON.stringify(shifts)); localStorage.setItem('waiter-schedule-v1',JSON.stringify(schedule)); }
 let calendarMonth = todayKey.slice(0,7), scheduleMonth = todayKey.slice(0,7), selectedDate=todayKey, editingId=null;
 let activeTab='home', homeMonth=todayKey.slice(0,7), statMonth=todayKey.slice(0,7), compareA='', compareB='';
 const money = n => `${Math.round(Number(n)||0).toLocaleString('ru-RU')} ₽`;
@@ -68,7 +95,7 @@ function openForm(key,edit=false){
  $('shiftDate').value=s?.date||key;$('startTime').value=s?.start||'11:00';$('endTime').value=s?.end||'23:00';
  $('personalTips').value=s?.personal??'';$('actualTips').value=s?.actual??'';$('note').value=s?.note||'';
  $('formTitle').textContent=edit?'Редактировать смену':'Новая смена';$('cancelEdit').classList.toggle('hidden',!edit);
- $('shiftFormWrap').classList.remove('hidden');$('shiftFormWrap').scrollIntoView({behavior:'smooth',block:'start'});preview();
+ $('shiftFormWrap').classList.remove('hidden');$('shiftFormWrap').scrollIntoView({behavior:'smooth',block:'start'});preview();syncAllQuickTimes();
 }
 function closeForm(){$('shiftFormWrap').classList.add('hidden');editingId=null;}
 function preview(){$('durationPreview').textContent='Продолжительность: '+durationText(minsBetween($('startTime').value||'11:00',$('endTime').value||'23:00'));}
@@ -114,13 +141,66 @@ function renderStats(){
  ].map(([label,av,bv])=>`<div class="compare-row"><span>${label}</span><b>${av}</b><b>${bv}</b></div>`).join('');
 }
 function switchTab(tab){activeTab=tab;document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='stats')renderStats();if(tab==='archive')renderArchive();}
-function renderArchive(){$('archiveCount').textContent=`Смен в архиве: ${shifts.length}`;}
-function downloadJSON(){const data={app:'waiter-shift',schemaVersion:2,createdAt:new Date().toISOString(),shifts,schedule};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`waiter-shift-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
-function importJSON(file,mode){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='waiter-shift'||!Array.isArray(d.shifts)||!d.schedule||typeof d.schedule!=='object')throw Error('Неверный формат архива');if(mode==='replace'){shifts=d.shifts;schedule=d.schedule;}else{const ids=new Set(shifts.map(s=>String(s.id)));d.shifts.forEach(s=>{if(!ids.has(String(s.id))){shifts.push(s);ids.add(String(s.id));}});schedule={...schedule,...d.schedule};}saveAll();renderHome();renderStats();alert('Архив успешно восстановлен.');}catch(e){alert('Не удалось восстановить архив: '+e.message);}};r.readAsText(file);}
+function renderArchive(){$('archiveCount').textContent=`Смен в архиве: ${shifts.length}`;$('archiveSchema').textContent=`Формат архива: ${ARCHIVE_SCHEMA}`;}
+function downloadJSON(){
+ const data={app:'waiter-shift',schemaVersion:ARCHIVE_SCHEMA,appVersion:APP_VERSION,build:BUILD_NUMBER,createdAt:new Date().toISOString(),shifts:shifts.map(s=>normalizeShift(s,true)),schedule:normalizeSchedule(schedule),settings:{}};
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download=`waiter-shift-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+}
+function importJSON(file,mode){
+ const r=new FileReader();
+ r.onload=()=>{
+  try{
+   const d=JSON.parse(r.result);
+   if(!d||typeof d!=='object'||Array.isArray(d)||d.app!=='waiter-shift')throw Error('Это не архив Waiter Shift.');
+   const version=Number(d.schemaVersion||2);
+   if(!Number.isInteger(version)||version<2||version>ARCHIVE_SCHEMA)throw Error('Версия архива не поддерживается.');
+   if(!Array.isArray(d.shifts))throw Error('В архиве отсутствует список смен.');
+   if(!d.schedule||typeof d.schedule!=='object'||Array.isArray(d.schedule))throw Error('В архиве отсутствует график.');
+   if(version>=3 && (d.settings==null||typeof d.settings!=='object'||Array.isArray(d.settings)))throw Error('Некорректный раздел настроек.');
+   const incoming=d.shifts.map(s=>normalizeShift(s,true));
+   const seenIds=new Set();
+   incoming.forEach(s=>{if(seenIds.has(String(s.id)))throw Error('В архиве повторяется ID смены.');seenIds.add(String(s.id));});
+   const incomingSchedule=normalizeSchedule(d.schedule);
+   const incomingSettings=version>=3?d.settings:{};
+   if(mode==='replace'){
+    shifts=incoming;schedule=incomingSchedule;
+   }else{
+    const ids=new Set(shifts.map(s=>String(s.id)));
+    const fingerprints=new Set(shifts.map(legacyFingerprint));
+    incoming.forEach(s=>{
+     const fp=legacyFingerprint(s);
+     if(!ids.has(String(s.id))&&!fingerprints.has(fp)){shifts.push(s);ids.add(String(s.id));fingerprints.add(fp);}
+    });
+    schedule={...schedule,...incomingSchedule};
+   }
+   saveAll();renderHome();renderStats();renderArchive();
+   alert(mode==='replace'?'Архив восстановлен. Текущие данные заменены.':'Архив объединён. Совпадающие записи не добавлялись.');
+  }catch(e){alert('Не удалось восстановить архив: '+(e?.message||'ошибка формата'));}
+ };
+ r.onerror=()=>alert('Не удалось прочитать выбранный файл.');
+ r.readAsText(file);
+}
 $('shiftForm').addEventListener('submit',e=>{e.preventDefault();const date=$('shiftDate').value;if(!date)return;const start=$('startTime').value,end=$('endTime').value;const item={id:editingId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),date,start,end,mins:minsBetween(start,end),personal:Number($('personalTips').value||0),actual:Number($('actualTips').value||0),note:$('note').value.trim(),created:Date.now()};if(editingId)shifts=shifts.map(s=>String(s.id)===String(editingId)?item:s);else shifts.push(item);delete schedule[date+'__missed'];saveAll();selectedDate=date;calendarMonth=monthKey(date);homeMonth=monthKey(date);closeForm();renderHome();renderStats();downloadPrompt();});
 function downloadPrompt(){if(confirm('Смена сохранена. Сохранить полный архив JSON сейчас?'))downloadJSON();}
-$('cancelEdit').onclick=closeForm;$('startTime').oninput=preview;$('endTime').oninput=preview;
-document.querySelectorAll('[data-time-target]').forEach(btn=>btn.addEventListener('click',()=>{const input=$(btn.dataset.timeTarget);input.value=btn.dataset.time;input.dispatchEvent(new Event('input',{bubbles:true}));}));
+function syncQuickTimeSelection(target){
+ const input=$(target);
+ document.querySelectorAll(`[data-time-target="${target}"]`).forEach(btn=>{
+  const selected=btn.dataset.time===input.value;
+  btn.classList.toggle('selected-time',selected);
+  btn.setAttribute('aria-pressed',selected?'true':'false');
+ });
+}
+function syncAllQuickTimes(){syncQuickTimeSelection('startTime');syncQuickTimeSelection('endTime');}
+$('cancelEdit').onclick=closeForm;
+$('startTime').oninput=()=>{preview();syncQuickTimeSelection('startTime');};
+$('endTime').oninput=()=>{preview();syncQuickTimeSelection('endTime');};
+document.querySelectorAll('[data-time-target]').forEach(btn=>btn.addEventListener('click',()=>{
+ const input=$(btn.dataset.timeTarget);input.value=btn.dataset.time;
+ input.dispatchEvent(new Event('input',{bubbles:true}));syncQuickTimeSelection(btn.dataset.timeTarget);
+}));
 $('calendarPrev').onclick=()=>{let d=parseDate(calendarMonth+'-01');d.setMonth(d.getMonth()-1);calendarMonth=monthKey(dateKey(d));renderCalendar();};
 $('calendarNext').onclick=()=>{let d=parseDate(calendarMonth+'-01');d.setMonth(d.getMonth()+1);calendarMonth=monthKey(dateKey(d));renderCalendar();};
 $('homeMonthPrev').onclick=()=>{let d=parseDate(homeMonth+'-01');d.setMonth(d.getMonth()-1);homeMonth=monthKey(dateKey(d));renderHome();};
