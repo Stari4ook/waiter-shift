@@ -11,7 +11,7 @@ let shifts = safeParse('waiter-shifts-v1', []);
 let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
-const APP_VERSION='4.2.3', BUILD_NUMBER='423', ARCHIVE_SCHEMA=3;
+const APP_VERSION='4.2.5', BUILD_NUMBER='425', ARCHIVE_SCHEMA=3;
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `ws-${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
 const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
 const validDateKey = v => { if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false; const [y,m,d]=v.split('-').map(Number); const x=new Date(y,m-1,d); return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d; };
