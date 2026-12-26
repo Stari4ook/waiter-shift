@@ -12,7 +12,7 @@ let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
 let calendarMonth = todayKey.slice(0,7), scheduleMonth = todayKey.slice(0,7), selectedDate=todayKey, editingId=null;
-let activeTab='home', statMonth=todayKey.slice(0,7), compareA='', compareB='';
+let activeTab='home', homeMonth=todayKey.slice(0,7), statMonth=todayKey.slice(0,7), compareA='', compareB='';
 const money = n => `${Math.round(Number(n)||0).toLocaleString('ru-RU')} ₽`;
 const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
 const durationText = n => `${Math.floor(n/60)} ч ${String(n%60).padStart(2,'0')} мин`;
@@ -27,13 +27,13 @@ function monthStats(key){
  return {personal:arr.reduce((a,s)=>a+Number(s.personal||0),0),actual:arr.reduce((a,s)=>a+Number(s.actual||0),0),hours:arr.reduce((a,s)=>a+shiftMins(s),0)/60,count:arr.length};
 }
 function renderHome(){
- const st=monthStats(todayKey.slice(0,7)), diff=st.actual-st.personal;
- $('monthName').textContent=monthLabel(todayKey.slice(0,7));
+ const st=monthStats(homeMonth), diff=st.actual-st.personal;
+ $('monthName').textContent=monthLabel(homeMonth);
  $('difference').textContent=(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
  $('difference').className='difference '+(diff>0?'positive':diff<0?'negative':'neutral');
  $('differenceMood').textContent=diff>0?'↑ Фактические чаевые выше личных':diff<0?'↓ Фактические чаевые ниже личных':'Чаевые совпадают';
  $('personalMonth').textContent=money(st.personal);$('actualMonth').textContent=money(st.actual);$('hoursMonth').textContent=`${st.hours.toFixed(1).replace('.',',')} ч`;
- $('monthDetails').classList.add('hidden');$('toggleDetails').textContent='Показать суммы и часы ↓';
+ $('toggleDetails').textContent=$('monthDetails').classList.contains('hidden')?'Показать суммы и часы ↓':'Скрыть суммы и часы ↑';
  renderCalendar();renderSelected();renderHistory();
 }
 function renderCalendar(){
@@ -77,26 +77,54 @@ function renderSchedule(){
  let h='';for(let i=0;i<off;i++)h+='<span class="blank"></span>';for(let d=1;d<=n;d++){let k=`${y}-${pad(m)}-${pad(d)}`;h+=`<button class="schedule-day ${planned(k)?'on':''}" data-schedule="${k}">${d}</button>`;}
  $('scheduleCalendar').innerHTML=h;$('scheduleCalendar').querySelectorAll('[data-schedule]').forEach(b=>b.onclick=()=>{let k=b.dataset.schedule;if(planned(k))delete schedule[k];else{schedule[k]=true;delete schedule[k+'__missed'];}saveAll();renderSchedule();renderHome();});
 }
+function monthRangeKeys(){
+ const dated=shifts.map(s=>monthKey(s.date)).filter(Boolean).sort();
+ const start=dated[0]||todayKey.slice(0,7), end=todayKey.slice(0,7);
+ const [sy,sm]=start.split('-').map(Number),[ey,em]=end.split('-').map(Number);
+ let cur=new Date(sy,sm-1,1),last=new Date(ey,em-1,1),out=[];
+ while(cur<=last&&out.length<120){out.push(`${cur.getFullYear()}-${pad(cur.getMonth()+1)}`);cur.setMonth(cur.getMonth()+1);}
+ [statMonth,compareA,compareB].filter(Boolean).forEach(k=>{if(!out.includes(k))out.push(k);});
+ return out.sort();
+}
 function renderStats(){
- const keys=[...new Set(shifts.map(s=>monthKey(s.date)))].sort();if(!keys.includes(statMonth))keys.push(statMonth);keys.sort();
- $('statsMonth').textContent=monthLabel(statMonth);const st=monthStats(statMonth),diff=st.actual-st.personal;
- $('statPersonal').textContent=money(st.personal);$('statActual').textContent=money(st.actual);$('statDiff').textContent=(diff>=0?'+':'−')+money(Math.abs(diff));$('statHours').textContent=st.hours.toFixed(1).replace('.',',')+' ч';$('statCount').textContent=st.count;
+ const keys=monthRangeKeys();
+ $('statsMonth').textContent=monthLabel(statMonth);
+ const st=monthStats(statMonth),diff=st.actual-st.personal;
+ $('statPersonal').textContent=money(st.personal);$('statActual').textContent=money(st.actual);
+ $('statDiff').textContent=(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
+ $('statDiff').className=diff>0?'positive-text':diff<0?'negative-text':'';
+ $('statHours').textContent=st.hours.toFixed(1).replace('.',',')+' ч';$('statCount').textContent=st.count;
  const recent=keys.slice(-6),max=Math.max(1,...recent.flatMap(k=>{let x=monthStats(k);return [x.personal,x.actual]}));
- $('bars').innerHTML=recent.length?recent.map(k=>{let x=monthStats(k);return `<div class="bar-group"><div class="bars"><i class="bar personal-bar" style="height:${Math.max(3,x.personal/max*100)}%"></i><i class="bar actual-bar" style="height:${Math.max(3,x.actual/max*100)}%"></i></div><small>${parseDate(k+'-01').toLocaleDateString('ru-RU',{month:'short'})}</small></div>`;}).join(''):'<p class="muted">Данные появятся после первых смен.</p>';
- if(!compareA)compareA=keys.length>1?keys[keys.length-2]:statMonth;if(!compareB)compareB=statMonth;
- const opts=keys.map(k=>`<option value="${k}">${monthLabel(k)}</option>`).join('');$('compareA').innerHTML=opts;$('compareB').innerHTML=opts;$('compareA').value=compareA;$('compareB').value=compareB;
+ $('bars').innerHTML=recent.map(k=>{let x=monthStats(k);return `<div class="bar-group"><div class="bars"><i class="bar personal-bar" title="Личные: ${money(x.personal)}" style="height:${Math.max(3,x.personal/max*100)}%"></i><i class="bar actual-bar" title="Фактические: ${money(x.actual)}" style="height:${Math.max(3,x.actual/max*100)}%"></i></div><small>${parseDate(k+'-01').toLocaleDateString('ru-RU',{month:'short'})}</small></div>`;}).join('')||'<p class="muted">Данные появятся после первых смен.</p>';
+ if(!compareA)compareA=keys.length>1?keys[keys.length-2]:statMonth;
+ if(!compareB)compareB=statMonth;
+ const opts=keys.map(k=>`<option value="${k}">${monthLabel(k)}</option>`).join('');
+ $('compareA').innerHTML=opts;$('compareB').innerHTML=opts;
+ $('compareA').value=keys.includes(compareA)?compareA:statMonth;
+ $('compareB').value=keys.includes(compareB)?compareB:statMonth;
+ compareA=$('compareA').value;compareB=$('compareB').value;
+ $('compareALabel').textContent=monthLabel(compareA);$('compareBLabel').textContent=monthLabel(compareB);
  const a=monthStats(compareA),b=monthStats(compareB);
- $('compareRows').innerHTML=[['Личные чаевые',a.personal,b.personal],['Фактические чаевые',a.actual,b.actual],['Отработанные часы',a.hours,b.hours],['Количество смен',a.count,b.count]].map(([label,av,bv])=>`<div class="compare-row"><span>${label}</span><b>${typeof av==='number'&&label.includes('часы')?av.toFixed(1):label==='Количество смен'?av:money(av)}</b><b>${typeof bv==='number'&&label.includes('часы')?bv.toFixed(1):label==='Количество смен'?bv:money(bv)}</b></div>`).join('');
+ $('compareRows').innerHTML=[
+  ['Личные чаевые',money(a.personal),money(b.personal)],
+  ['Фактические чаевые',money(a.actual),money(b.actual)],
+  ['Разница чаевых',money(a.actual-a.personal),money(b.actual-b.personal)],
+  ['Отработанные часы',a.hours.toFixed(1).replace('.',',')+' ч',b.hours.toFixed(1).replace('.',',')+' ч'],
+  ['Количество смен',String(a.count),String(b.count)]
+ ].map(([label,av,bv])=>`<div class="compare-row"><span>${label}</span><b>${av}</b><b>${bv}</b></div>`).join('');
 }
 function switchTab(tab){activeTab=tab;document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='stats')renderStats();if(tab==='archive')renderArchive();}
 function renderArchive(){$('archiveCount').textContent=`Смен в архиве: ${shifts.length}`;}
 function downloadJSON(){const data={app:'waiter-shift',schemaVersion:2,createdAt:new Date().toISOString(),shifts,schedule};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`waiter-shift-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function importJSON(file,mode){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='waiter-shift'||!Array.isArray(d.shifts)||!d.schedule||typeof d.schedule!=='object')throw Error('Неверный формат архива');if(mode==='replace'){shifts=d.shifts;schedule=d.schedule;}else{const ids=new Set(shifts.map(s=>String(s.id)));d.shifts.forEach(s=>{if(!ids.has(String(s.id))){shifts.push(s);ids.add(String(s.id));}});schedule={...schedule,...d.schedule};}saveAll();renderHome();renderStats();alert('Архив успешно восстановлен.');}catch(e){alert('Не удалось восстановить архив: '+e.message);}};r.readAsText(file);}
-$('shiftForm').addEventListener('submit',e=>{e.preventDefault();const date=$('shiftDate').value;if(!date)return;const start=$('startTime').value,end=$('endTime').value;const item={id:editingId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),date,start,end,mins:minsBetween(start,end),personal:Number($('personalTips').value||0),actual:Number($('actualTips').value||0),note:$('note').value.trim(),created:Date.now()};if(editingId)shifts=shifts.map(s=>String(s.id)===String(editingId)?item:s);else shifts.push(item);delete schedule[date+'__missed'];saveAll();selectedDate=date;calendarMonth=monthKey(date);closeForm();renderHome();renderStats();downloadPrompt();});
+$('shiftForm').addEventListener('submit',e=>{e.preventDefault();const date=$('shiftDate').value;if(!date)return;const start=$('startTime').value,end=$('endTime').value;const item={id:editingId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),date,start,end,mins:minsBetween(start,end),personal:Number($('personalTips').value||0),actual:Number($('actualTips').value||0),note:$('note').value.trim(),created:Date.now()};if(editingId)shifts=shifts.map(s=>String(s.id)===String(editingId)?item:s);else shifts.push(item);delete schedule[date+'__missed'];saveAll();selectedDate=date;calendarMonth=monthKey(date);homeMonth=monthKey(date);closeForm();renderHome();renderStats();downloadPrompt();});
 function downloadPrompt(){if(confirm('Смена сохранена. Сохранить полный архив JSON сейчас?'))downloadJSON();}
 $('cancelEdit').onclick=closeForm;$('startTime').oninput=preview;$('endTime').oninput=preview;
+document.querySelectorAll('[data-time-target]').forEach(btn=>btn.addEventListener('click',()=>{const input=$(btn.dataset.timeTarget);input.value=btn.dataset.time;input.dispatchEvent(new Event('input',{bubbles:true}));}));
 $('calendarPrev').onclick=()=>{let d=parseDate(calendarMonth+'-01');d.setMonth(d.getMonth()-1);calendarMonth=monthKey(dateKey(d));renderCalendar();};
 $('calendarNext').onclick=()=>{let d=parseDate(calendarMonth+'-01');d.setMonth(d.getMonth()+1);calendarMonth=monthKey(dateKey(d));renderCalendar();};
+$('homeMonthPrev').onclick=()=>{let d=parseDate(homeMonth+'-01');d.setMonth(d.getMonth()-1);homeMonth=monthKey(dateKey(d));renderHome();};
+$('homeMonthNext').onclick=()=>{let d=parseDate(homeMonth+'-01');d.setMonth(d.getMonth()+1);homeMonth=monthKey(dateKey(d));renderHome();};
 $('statsPrev').onclick=()=>{let d=parseDate(statMonth+'-01');d.setMonth(d.getMonth()-1);statMonth=monthKey(dateKey(d));renderStats();};
 $('statsNext').onclick=()=>{let d=parseDate(statMonth+'-01');d.setMonth(d.getMonth()+1);statMonth=monthKey(dateKey(d));renderStats();};
 $('schedulePrev').onclick=()=>{let d=parseDate(scheduleMonth+'-01');d.setMonth(d.getMonth()-1);scheduleMonth=monthKey(dateKey(d));renderSchedule();};
