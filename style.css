@@ -108,3 +108,40 @@
 }
 #shiftForm input[type="date"]::-webkit-date-and-time-value,
 #shiftForm input[type="time"]::-webkit-date-and-time-value{max-width:100%}
+
+/* Waiter Shift 4.2.0: prevent native iOS/Yandex controls from overflowing cards */
+#shiftFormWrap{width:100%;max-width:100%;min-width:0;overflow:hidden}
+#shiftFormWrap,#shiftFormWrap *{box-sizing:border-box;min-width:0}
+#shiftForm{display:block;width:100%;max-width:100%;min-width:0;overflow:hidden}
+#shiftForm .form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:100%;max-width:100%}
+#shiftForm .tips-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;max-width:100%}
+#shiftForm label{display:block;width:100%;max-width:100%;min-width:0;overflow:hidden}
+#shiftForm input:not([type=checkbox]),#shiftForm select,#shiftForm textarea{
+ display:block;width:100%!important;max-width:100%!important;min-width:0!important;
+ inline-size:100%!important;max-inline-size:100%!important;
+ box-sizing:border-box!important;margin-inline:0!important;
+}
+#shiftForm input[type=date],#shiftForm input[type=time]{
+ -webkit-appearance:none;appearance:none;
+ padding:12px 10px!important;
+}
+#shiftForm .quick-times{display:grid;width:100%;max-width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#shiftForm .quick-times button{width:100%;max-width:100%;min-width:0;padding:8px 2px;white-space:nowrap}
+@media(max-width:360px){#shiftForm .tips-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Waiter Shift 4.2.0: strict containment for iOS/Yandex native controls */
+#shiftFormWrap{width:100%;max-width:100%;min-width:0;overflow:hidden}
+#shiftFormWrap,#shiftFormWrap *{box-sizing:border-box;min-width:0}
+#shiftForm{display:block;width:100%;max-width:100%;min-width:0;overflow:hidden}
+#shiftForm .form-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;width:100%;max-width:100%}
+#shiftForm .tips-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;max-width:100%}
+#shiftForm label{display:block;width:100%;max-width:100%;min-width:0;overflow:hidden}
+#shiftForm input:not([type=checkbox]),#shiftForm select,#shiftForm textarea{
+ display:block;width:100%!important;max-width:100%!important;min-width:0!important;
+ inline-size:100%!important;max-inline-size:100%!important;
+ box-sizing:border-box!important;margin-inline:0!important;
+}
+#shiftForm input[type=date],#shiftForm input[type=time]{-webkit-appearance:none;appearance:none;padding:12px 10px!important}
+#shiftForm .quick-times{display:grid;width:100%;max-width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#shiftForm .quick-times button{width:100%;max-width:100%;min-width:0;padding:8px 2px;white-space:nowrap}
+@media(max-width:360px){#shiftForm .tips-grid{grid-template-columns:minmax(0,1fr)}}
