@@ -1,177 +1,113 @@
 const $ = id => document.getElementById(id);
-const pad = n => String(n).padStart(2, '0');
+const pad = n => String(n).padStart(2,'0');
 const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const parseDate = key => { const [y,m,d] = key.split('-').map(Number); return new Date(y,m-1,d,12); };
-const today = new Date();
-let shifts = JSON.parse(localStorage.getItem('waiter-shifts-v1') || '[]');
-let schedule = JSON.parse(localStorage.getItem('waiter-schedule-v1') || '{}');
-let scheduleMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-let calendarMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-let selectedDate = dateKey(today);
-let editingId = null;
-
-$('shiftDate').value = dateKey(today);
-$('startTime').value = '11:00';
-$('endTime').value = '23:00';
-
-const duration = (start,end) => {
-  const [sh,sm] = start.split(':').map(Number), [eh,em] = end.split(':').map(Number);
-  let mins = eh*60+em-(sh*60+sm); if (mins <= 0) mins += 1440; return mins;
-};
-const fmtTime = mins => `${Math.floor(mins/60)} ч ${String(mins%60).padStart(2,'0')} мин`;
+const parseDate = key => { const [y,m,d]=key.split('-').map(Number); return new Date(y,m-1,d,12); };
+const monthKey = key => key.slice(0,7);
+const monthLabel = key => parseDate(key+'-01').toLocaleDateString('ru-RU',{month:'long',year:'numeric'});
 const fmtDate = key => parseDate(key).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
-const monthLabel = d => d.toLocaleDateString('ru-RU',{month:'long',year:'numeric'});
-const monthKey = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
-const saveAll = () => {
-  localStorage.setItem('waiter-shifts-v1', JSON.stringify(shifts));
-  localStorage.setItem('waiter-schedule-v1', JSON.stringify(schedule));
-  $('status').textContent = 'Сохранено ✓';
-};
-const getShift = key => shifts.find(s => s.date === key);
-const isPlanned = key => schedule[key] === true;
-const setPlanned = (key, value) => { if (value) schedule[key] = true; else delete schedule[key]; };
-
-function preview() {
-  const mins = duration($('startTime').value || '11:00', $('endTime').value || '23:00');
-  $('preview').innerHTML = `Продолжительность: <b>${fmtTime(mins)}</b>`;
+const todayKey = dateKey(new Date());
+const safeParse = (key, fallback) => { try { const v=JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; } };
+let shifts = safeParse('waiter-shifts-v1', []);
+let schedule = safeParse('waiter-schedule-v1', {});
+if (!Array.isArray(shifts)) shifts=[];
+if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
+let calendarMonth = todayKey.slice(0,7), selectedDate=todayKey, editingId=null;
+let activeTab='home', statMonth=todayKey.slice(0,7), compareA='', compareB='';
+const money = n => `${Math.round(Number(n)||0).toLocaleString('ru-RU')} ₽`;
+const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
+const durationText = n => `${Math.floor(n/60)} ч ${String(n%60).padStart(2,'0')} мин`;
+const shiftMins = s => Number(s.mins)||minsBetween(s.start,s.end);
+const getShift = key => shifts.find(s=>s.date===key);
+const planned = key => schedule[key]===true;
+const missed = key => schedule[key+'__missed']===true;
+const saveAll = () => {localStorage.setItem('waiter-shifts-v1',JSON.stringify(shifts));localStorage.setItem('waiter-schedule-v1',JSON.stringify(schedule));$('saveStatus').textContent='Сохранено';};
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function monthStats(key){
+ const arr=shifts.filter(s=>monthKey(s.date)===key);
+ return {personal:arr.reduce((a,s)=>a+Number(s.personal||0),0),actual:arr.reduce((a,s)=>a+Number(s.actual||0),0),hours:arr.reduce((a,s)=>a+shiftMins(s),0)/60,count:arr.length};
 }
-function monthGrid(container, month, mode) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const offset = (first.getDay()+6)%7;
-  const count = new Date(month.getFullYear(), month.getMonth()+1, 0).getDate();
-  let html = '';
-  for (let i=0;i<offset;i++) html += '<div class="day blank"></div>';
-  for (let day=1;day<=count;day++) {
-    const key = `${month.getFullYear()}-${pad(month.getMonth()+1)}-${pad(day)}`;
-    const shift = getShift(key), planned = isPlanned(key), missed = schedule[`${key}__missed`] === true;
-    const cls = ['day'];
-    if (key === dateKey(today)) cls.push('today');
-    if (mode === 'schedule') cls.push(planned ? 'planned-day' : 'off-day');
-    else if (shift) cls.push('done-day');
-    else if (missed) cls.push('missed-day');
-    else if (planned) cls.push('planned-day');
-    if (key === selectedDate && mode === 'calendar') cls.push('selected');
-    const marker = mode === 'calendar' && (shift || planned || missed) ? `<i class="day-mark ${shift?'done':missed?'missed':'planned'}"></i>` : '';
-    html += `<button type="button" class="${cls.join(' ')}" data-day="${key}" data-mode="${mode}"><span>${day}</span>${marker}</button>`;
-  }
-  container.innerHTML = html;
-  container.querySelectorAll('[data-day]').forEach(btn => btn.addEventListener('click', () => {
-    const key = btn.dataset.day;
-    if (mode === 'schedule') {
-      setPlanned(key, !isPlanned(key));
-      if (!isPlanned(key)) delete schedule[`${key}__missed`];
-      saveAll(); renderAll();
-    } else {
-      selectedDate = key; renderCalendar(); showSelectedDay();
-      if (isPlanned(key) && !getShift(key) && !schedule[`${key}__missed`]) openFormForDate(key);
-    }
-  }));
+function renderHome(){
+ const st=monthStats(todayKey.slice(0,7)), diff=st.actual-st.personal;
+ $('monthName').textContent=monthLabel(todayKey.slice(0,7));
+ $('difference').textContent=(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
+ $('difference').className='difference '+(diff>0?'positive':diff<0?'negative':'neutral');
+ $('differenceMood').textContent=diff>0?'↑ Фактические чаевые выше личных':diff<0?'↓ Фактические чаевые ниже личных':'Чаевые совпадают';
+ $('personalMonth').textContent=money(st.personal);$('actualMonth').textContent=money(st.actual);$('hoursMonth').textContent=`${st.hours.toFixed(1).replace('.',',')} ч`;
+ $('monthDetails').classList.add('hidden');$('toggleDetails').textContent='Показать суммы и часы ↓';
+ renderCalendar();renderSelected();renderHistory();
 }
-function renderSchedule() {
-  $('scheduleMonthLabel').textContent = monthLabel(scheduleMonth);
-  monthGrid($('scheduleCalendar'), scheduleMonth, 'schedule');
+function renderCalendar(){
+ const [y,m]=calendarMonth.split('-').map(Number), first=new Date(y,m-1,1), offset=(first.getDay()+6)%7, count=new Date(y,m,0).getDate();
+ $('calendarLabel').textContent=monthLabel(calendarMonth);
+ let html='';for(let i=0;i<offset;i++)html+='<span class="blank"></span>';
+ for(let d=1;d<=count;d++){const key=`${y}-${pad(m)}-${pad(d)}`,s=getShift(key);let cls='cal-day';if(key===todayKey)cls+=' today';if(key===selectedDate)cls+=' selected';if(s)cls+=' completed';else if(missed(key))cls+=' missed';else if(planned(key))cls+=' planned';html+=`<button class="${cls}" data-date="${key}">${d}${s||missed(key)||planned(key)?'<i></i>':''}</button>`;}
+ $('calendar').innerHTML=html;
+ $('calendar').querySelectorAll('[data-date]').forEach(b=>b.onclick=()=>{selectedDate=b.dataset.date;renderCalendar();renderSelected();});
 }
-function renderCalendar() {
-  $('calendarMonthLabel').textContent = monthLabel(calendarMonth);
-  monthGrid($('workCalendar'), calendarMonth, 'calendar');
+function renderSelected(){
+ const s=getShift(selectedDate),p=planned(selectedDate),m=missed(selectedDate);let html=`<div class="selected-heading">${fmtDate(selectedDate)}</div>`;
+ if(s) html+=`<p class="muted">${s.start}–${s.end} · ${durationText(shiftMins(s))}</p><div class="selected-metrics"><span>Личные <b>${money(s.personal)}</b></span><span>Фактические <b>${money(s.actual)}</b></span><span>Разница <b>${money(Number(s.actual||0)-Number(s.personal||0))}</b></span></div><button class="soft-btn" id="editSelected">Редактировать смену</button>`;
+ else if(m) html+=`<p class="negative-text">Смена отмечена как пропущенная.</p><div class="actions"><button class="soft-btn" id="undoMissed">Отменить пропуск</button><button class="primary-btn" id="addSelected">Добавить смену</button></div>`;
+ else if(p) html+=`<p class="planned-text">Запланированный рабочий день. Смена ещё не заполнена.</p><div class="actions"><button class="primary-btn" id="addSelected">Заполнить смену</button><button class="missed-btn" id="markSelectedMissed">Отметить пропущенной</button></div>`;
+ else html+=`<p class="muted">Нет запланированной смены.</p><button class="primary-btn" id="addSelected">Добавить смену</button>`;
+ $('selectedDay').innerHTML=html;
+ $('editSelected')?.addEventListener('click',()=>openForm(selectedDate,true));
+ $('addSelected')?.addEventListener('click',()=>openForm(selectedDate));
+ $('markSelectedMissed')?.addEventListener('click',()=>{if(getShift(selectedDate))return;schedule[selectedDate+'__missed']=true;saveAll();renderHome();});
+ $('undoMissed')?.addEventListener('click',()=>{delete schedule[selectedDate+'__missed'];saveAll();renderHome();});
 }
-function showSelectedDay() {
-  const shift = getShift(selectedDate), planned = isPlanned(selectedDate), missed = schedule[`${selectedDate}__missed`] === true;
-  let html = `<b>${fmtDate(selectedDate)}</b>`;
-  if (shift) html += `<p>Отработана · ${shift.start}–${shift.end} · ${fmtTime(shift.mins)}<br>Личные чаевые: ${Number(shift.personal||0).toFixed(2)} · Фактически получил: ${Number(shift.actual||0).toFixed(2)}</p><button class="secondary" id="editSelected">Редактировать смену</button>`;
-  else if (missed) html += '<p class="red-text">Запланированная смена не состоялась.</p>';
-  else if (planned) html += '<p class="yellow-text">Рабочий день по графику. Смена ещё не закрыта.</p><button class="secondary" id="addSelected">Заполнить смену</button>';
-  else html += '<p>Выходной или день без запланированной смены.</p><button class="secondary" id="addSelected">Добавить смену на эту дату</button>';
-  $('selectedDay').innerHTML = html;
-  $('editSelected')?.addEventListener('click', () => openFormForDate(selectedDate, true));
-  $('addSelected')?.addEventListener('click', () => openFormForDate(selectedDate));
+function renderHistory(){
+ const list=$('history');const arr=[...shifts].sort((a,b)=>b.date.localeCompare(a.date));
+ if(!arr.length){list.innerHTML='<p class="empty">Смен пока нет. Добавь первую.</p>';return;}
+ list.innerHTML=arr.map(s=>`<article class="history-card"><div class="history-top"><div><b>${fmtDate(s.date)}</b><small>${s.start}–${s.end} · ${durationText(shiftMins(s))}</small></div><span>${money(s.actual)}</span></div><div class="history-bottom">Личные ${money(s.personal)} · Фактические ${money(s.actual)}</div><div class="actions"><button class="soft-btn" data-edit="${esc(s.id)}">Изменить</button><button class="delete-btn" data-delete="${esc(s.id)}">Удалить</button></div></article>`).join('');
+ list.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const s=shifts.find(x=>String(x.id)===b.dataset.edit);if(s){switchTab('home');openForm(s.date,true);}});
+ list.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{if(confirm('Удалить эту смену?')){shifts=shifts.filter(x=>String(x.id)!==b.dataset.delete);saveAll();renderHome();renderStats();}});
 }
-function resetForm() {
-  editingId = null;
-  $('formTitle').textContent = 'Смена';
-  $('saveShiftBtn').textContent = '＋ Сохранить смену';
-  $('cancelEdit').classList.add('hidden');
-  $('shiftDate').value = dateKey(today);
-  $('startTime').value = '11:00'; $('endTime').value = '23:00';
-  $('personalTips').value = ''; $('actualTips').value = ''; $('note').value = '';
-  updateQuick(); preview();
+function openForm(key,edit=false){
+ const s=edit?getShift(key):null;editingId=s?.id??null;
+ $('shiftDate').value=s?.date||key;$('startTime').value=s?.start||'11:00';$('endTime').value=s?.end||'23:00';
+ $('personalTips').value=s?.personal??'';$('actualTips').value=s?.actual??'';$('note').value=s?.note||'';
+ $('formTitle').textContent=edit?'Редактировать смену':'Новая смена';$('cancelEdit').classList.toggle('hidden',!edit);
+ $('shiftFormWrap').classList.remove('hidden');$('shiftFormWrap').scrollIntoView({behavior:'smooth',block:'start'});preview();
 }
-function openFormForDate(key, edit=false) {
-  const s = getShift(key);
-  if (edit && s) {
-    editingId = s.id; $('formTitle').textContent = 'Редактирование смены';
-    $('saveShiftBtn').textContent = 'Сохранить изменения'; $('cancelEdit').classList.remove('hidden');
-    $('shiftDate').value = s.date; $('startTime').value = s.start; $('endTime').value = s.end;
-    $('personalTips').value = s.personal ?? ''; $('actualTips').value = s.actual ?? ''; $('note').value = s.note || '';
-  } else {
-    editingId = null; $('formTitle').textContent = 'Новая смена';
-    $('saveShiftBtn').textContent = '＋ Сохранить смену'; $('cancelEdit').classList.add('hidden');
-    $('shiftDate').value = key; $('startTime').value = '11:00'; $('endTime').value = '23:00';
-    $('personalTips').value = ''; $('actualTips').value = ''; $('note').value = '';
-  }
-  updateQuick(); preview(); $('shiftPanel').scrollIntoView({behavior:'smooth',block:'start'});
+function closeForm(){$('shiftFormWrap').classList.add('hidden');editingId=null;}
+function preview(){$('durationPreview').textContent='Продолжительность: '+durationText(minsBetween($('startTime').value||'11:00',$('endTime').value||'23:00'));}
+function renderSchedule(){
+ const [y,m]=scheduleMonth.split('-').map(Number),first=new Date(y,m-1,1),off=(first.getDay()+6)%7,n=new Date(y,m,0).getDate();$('scheduleLabel').textContent=monthLabel(scheduleMonth);
+ let h='';for(let i=0;i<off;i++)h+='<span class="blank"></span>';for(let d=1;d<=n;d++){let k=`${y}-${pad(m)}-${pad(d)}`;h+=`<button class="schedule-day ${planned(k)?'on':''}" data-schedule="${k}">${d}</button>`;}
+ $('scheduleCalendar').innerHTML=h;$('scheduleCalendar').querySelectorAll('[data-schedule]').forEach(b=>b.onclick=()=>{let k=b.dataset.schedule;if(planned(k))delete schedule[k];else{schedule[k]=true;delete schedule[k+'__missed'];}saveAll();renderSchedule();renderHome();});
 }
-function updateQuick() {
-  [['startQuick','startTime'],['endQuick','endTime']].forEach(([wrapId,inputId]) => {
-    const val = $(inputId).value;
-    $(wrapId).querySelectorAll('[data-time]').forEach(b => b.classList.toggle('active', b.dataset.time === val));
-  });
+function renderStats(){
+ const keys=[...new Set(shifts.map(s=>monthKey(s.date)))].sort();if(!keys.includes(statMonth))keys.push(statMonth);keys.sort();
+ $('statsMonth').textContent=monthLabel(statMonth);const st=monthStats(statMonth),diff=st.actual-st.personal;
+ $('statPersonal').textContent=money(st.personal);$('statActual').textContent=money(st.actual);$('statDiff').textContent=(diff>=0?'+':'−')+money(Math.abs(diff));$('statHours').textContent=st.hours.toFixed(1).replace('.',',')+' ч';$('statCount').textContent=st.count;
+ const recent=keys.slice(-6),max=Math.max(1,...recent.flatMap(k=>{let x=monthStats(k);return [x.personal,x.actual]}));
+ $('bars').innerHTML=recent.length?recent.map(k=>{let x=monthStats(k);return `<div class="bar-group"><div class="bars"><i class="bar personal-bar" style="height:${Math.max(3,x.personal/max*100)}%"></i><i class="bar actual-bar" style="height:${Math.max(3,x.actual/max*100)}%"></i></div><small>${parseDate(k+'-01').toLocaleDateString('ru-RU',{month:'short'})}</small></div>`;}).join(''):'<p class="muted">Данные появятся после первых смен.</p>';
+ if(!compareA)compareA=keys.length>1?keys[keys.length-2]:statMonth;if(!compareB)compareB=statMonth;
+ const opts=keys.map(k=>`<option value="${k}">${monthLabel(k)}</option>`).join('');$('compareA').innerHTML=opts;$('compareB').innerHTML=opts;$('compareA').value=compareA;$('compareB').value=compareB;
+ const a=monthStats(compareA),b=monthStats(compareB);
+ $('compareRows').innerHTML=[['Личные чаевые',a.personal,b.personal],['Фактические чаевые',a.actual,b.actual],['Отработанные часы',a.hours,b.hours],['Количество смен',a.count,b.count]].map(([label,av,bv])=>`<div class="compare-row"><span>${label}</span><b>${typeof av==='number'&&label.includes('часы')?av.toFixed(1):label==='Количество смен'?av:money(av)}</b><b>${typeof bv==='number'&&label.includes('часы')?bv.toFixed(1):label==='Количество смен'?bv:money(bv)}</b></div>`).join('');
 }
-function renderList() {
-  const list = $('shiftList');
-  if (!shifts.length) { list.innerHTML = '<div class="empty">Пока смен нет. Добавь первую выше 👆</div>'; return; }
-  list.innerHTML = shifts.slice().sort((a,b)=>b.date.localeCompare(a.date)||((b.created||0)-(a.created||0))).map(s => `
-    <article class="shift-card">
-      <div class="shift-head"><div><div class="shift-date">${fmtDate(s.date)}</div><div class="shift-time">${s.start} – ${s.end} · ${fmtTime(s.mins)}</div></div><span class="done-tag">Отработана</span></div>
-      <div class="shift-stats"><div><span>Личные чаевые</span><b>${Number(s.personal||0).toFixed(2)}</b></div><div><span>Фактически получил</span><b>${Number(s.actual||0).toFixed(2)}</b></div><div><span>Время</span><b>${fmtTime(s.mins)}</b></div></div>
-      ${s.note?`<div class="shift-note">${escapeHtml(s.note)}</div>`:''}
-      <div class="card-actions"><button class="secondary" data-edit="${s.id}">Изменить</button><button class="delete" data-delete="${s.id}">Удалить</button></div>
-    </article>`).join('');
-  list.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>openFormForDate(shifts.find(s=>s.id===b.dataset.edit).date,true)));
-  list.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>{if(confirm('Удалить эту смену?')){shifts=shifts.filter(s=>s.id!==b.dataset.delete);saveAll();renderAll();}}));
-}
-function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function renderAll(){renderSchedule();renderCalendar();showSelectedDay();renderList();}
-$('shiftForm').addEventListener('submit',e=>{
-  e.preventDefault();
-  const date=$('shiftDate').value, start=$('startTime').value, end=$('endTime').value;
-  const mins=duration(start,end);
-  const item={id:editingId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),date,start,end,mins,personal:Number($('personalTips').value||0),actual:Number($('actualTips').value||0),note:$('note').value.trim(),created:Date.now()};
-  if(editingId) shifts=shifts.map(s=>s.id===editingId?item:s); else shifts.push(item);
-  delete schedule[`${date}__missed`];
-  saveAll(); selectedDate=date; calendarMonth=new Date(parseDate(date).getFullYear(),parseDate(date).getMonth(),1);
-  resetForm(); renderAll();
-});
-$('cancelEdit').addEventListener('click',resetForm);
-$('markMissed').addEventListener('click',()=>{
-  const key=dateKey(today);
-  if(getShift(key)){alert('На сегодня уже есть сохранённая смена.');return;}
-  schedule[`${key}__missed`]=true; saveAll(); $('plannedPrompt').classList.add('hidden'); selectedDate=key; renderAll();
-});
-$('startTime').addEventListener('input',()=>{updateQuick();preview();});
-$('endTime').addEventListener('input',()=>{updateQuick();preview();});
-[['startQuick','startTime'],['endQuick','endTime']].forEach(([wrapId,inputId])=>{
-  $(wrapId).querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
-    if(b.hasAttribute('data-time')) $(inputId).value=b.dataset.time;
-    else $(inputId).focus();
-    updateQuick();preview();
-  }));
-});
-$('schedulePrev').addEventListener('click',()=>{scheduleMonth.setMonth(scheduleMonth.getMonth()-1);renderSchedule();});
-$('scheduleNext').addEventListener('click',()=>{scheduleMonth.setMonth(scheduleMonth.getMonth()+1);renderSchedule();});
-$('calendarPrev').addEventListener('click',()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);renderCalendar();});
-$('calendarNext').addEventListener('click',()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);renderCalendar();});
-$('exportBtn').addEventListener('click',()=>{
-  const rows=[['Дата','Начало','Окончание','Минуты','Личные чаевые','Фактически получил','Заметка'],...shifts.map(s=>[s.date,s.start,s.end,s.mins,s.personal,s.actual,s.note])];
-  const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='moi-smeny.csv';a.click();URL.revokeObjectURL(a.href);
-});
-if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-
-if(isPlanned(dateKey(today)) && !getShift(dateKey(today)) && !schedule[`${dateKey(today)}__missed`]) {
-  $('plannedPrompt').classList.remove('hidden');
-  openFormForDate(dateKey(today));
-} else {
-  $('plannedPrompt').classList.add('hidden');
-}
-renderAll(); preview(); updateQuick();
+function switchTab(tab){activeTab=tab;document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));if(tab==='stats')renderStats();if(tab==='archive')renderArchive();}
+function renderArchive(){$('archiveCount').textContent=`Смен в архиве: ${shifts.length}`;}
+function downloadJSON(){const data={app:'waiter-shift',schemaVersion:2,createdAt:new Date().toISOString(),shifts,schedule};const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`waiter-shift-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+function importJSON(file,mode){const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.app!=='waiter-shift'||!Array.isArray(d.shifts)||!d.schedule||typeof d.schedule!=='object')throw Error('Неверный формат архива');if(mode==='replace'){shifts=d.shifts;schedule=d.schedule;}else{const ids=new Set(shifts.map(s=>String(s.id)));d.shifts.forEach(s=>{if(!ids.has(String(s.id))){shifts.push(s);ids.add(String(s.id));}});schedule={...schedule,...d.schedule};}saveAll();renderHome();renderStats();alert('Архив успешно восстановлен.');}catch(e){alert('Не удалось восстановить архив: '+e.message);}};r.readAsText(file);}
+$('shiftForm').addEventListener('submit',e=>{e.preventDefault();const date=$('shiftDate').value;if(!date)return;const start=$('startTime').value,end=$('endTime').value;const item={id:editingId||((crypto.randomUUID&&crypto.randomUUID())||String(Date.now())),date,start,end,mins:minsBetween(start,end),personal:Number($('personalTips').value||0),actual:Number($('actualTips').value||0),note:$('note').value.trim(),created:Date.now()};if(editingId)shifts=shifts.map(s=>String(s.id)===String(editingId)?item:s);else shifts.push(item);delete schedule[date+'__missed'];saveAll();selectedDate=date;calendarMonth=monthKey(date);closeForm();renderHome();renderStats();downloadPrompt();});
+function downloadPrompt(){if(confirm('Смена сохранена. Сохранить полный архив JSON сейчас?'))downloadJSON();}
+$('cancelEdit').onclick=closeForm;$('startTime').oninput=preview;$('endTime').oninput=preview;
+$('calendarPrev').onclick=()=>{let d=parseDate(calendarMonth+'-01');d.setMonth(d.getMonth()-1);calendarMonth=monthKey(dateKey(d));renderCalendar();};
+$('calendarNext').onclick=()=>{let d=parseDate(calendarMonth+'-01');d.setMonth(d.getMonth()+1);calendarMonth=monthKey(dateKey(d));renderCalendar();};
+$('statsPrev').onclick=()=>{let d=parseDate(statMonth+'-01');d.setMonth(d.getMonth()-1);statMonth=monthKey(dateKey(d));renderStats();};
+$('statsNext').onclick=()=>{let d=parseDate(statMonth+'-01');d.setMonth(d.getMonth()+1);statMonth=monthKey(dateKey(d));renderStats();};
+$('schedulePrev').onclick=()=>{let d=parseDate(scheduleMonth+'-01');d.setMonth(d.getMonth()-1);scheduleMonth=monthKey(dateKey(d));renderSchedule();};
+$('scheduleNext').onclick=()=>{let d=parseDate(scheduleMonth+'-01');d.setMonth(d.getMonth()+1);scheduleMonth=monthKey(dateKey(d));renderSchedule();};
+$('toggleDetails').onclick=()=>{$('monthDetails').classList.toggle('hidden');$('toggleDetails').textContent=$('monthDetails').classList.contains('hidden')?'Показать суммы и часы ↓':'Скрыть суммы и часы ↑';};
+$('toggleSchedule').onclick=()=>{$('schedulePanel').classList.toggle('hidden');$('toggleSchedule').textContent=$('schedulePanel').classList.contains('hidden')?'График работы ＋':'Свернуть график работы −';};
+$('exportCSV').onclick=()=>{const rows=[['Дата','Начало','Окончание','Минуты','Личные чаевые','Фактические чаевые','Заметка'],...shifts.map(s=>[s.date,s.start,s.end,shiftMins(s),s.personal,s.actual,s.note])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='waiter-shift.csv';a.click();};
+$('backupBtn').onclick=downloadJSON;$('restoreReplace').onclick=()=>$('restoreFile').click();$('restoreMerge').onclick=()=>{$('restoreMode').value='merge';$('restoreFile').click();};$('restoreReplace').addEventListener('click',()=>{$('restoreMode').value='replace';});
+$('restoreFile').onchange=e=>{const f=e.target.files[0];if(f)importJSON(f,$('restoreMode').value);e.target.value='';};
+$('compareA').onchange=e=>{compareA=e.target.value;renderStats();};$('compareB').onchange=e=>{compareB=e.target.value;renderStats();};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+if('serviceWorker'in navigator){window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js');if(reg.waiting)$('updateBanner').classList.remove('hidden');reg.addEventListener('updatefound',()=>{const w=reg.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').classList.remove('hidden');});});setInterval(()=>reg.update().catch(()=>{}),60*60*1000);}catch(e){console.warn('SW registration failed',e);}});navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload());}
+$('applyUpdate').onclick=async()=>{const reg=await navigator.serviceWorker.getRegistration();if(reg?.waiting){reg.waiting.postMessage({type:'SKIP_WAITING'});}else{location.reload();}};
+renderHome();renderSchedule();renderStats();renderArchive();preview();

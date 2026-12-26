@@ -1,88 +1,23 @@
 <!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111827">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Моя смена">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./style.css">
-  <title>Моя смена</title>
-</head>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11101b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Waiter Shift">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css"><title>Waiter Shift</title></head>
 <body>
-  <header class="top">
-    <div><span class="eyebrow">ЛИЧНЫЙ УЧЁТ</span><h1>Моя смена</h1><p>Календарь, график и учёт смен.</p></div>
-    <div class="status" id="status">Локально сохранено</div>
-  </header>
-  <main>
-    <section class="panel">
-      <div class="section-title">
-        <div><span class="eyebrow">01 / ГРАФИК</span><h2>Рабочие дни месяца</h2></div>
-        <div class="month-nav"><button class="nav-btn" id="schedulePrev" type="button" aria-label="Предыдущий месяц">‹</button><b id="scheduleMonthLabel"></b><button class="nav-btn" id="scheduleNext" type="button" aria-label="Следующий месяц">›</button></div>
-      </div>
-      <p class="hint">Нажимай на даты, чтобы переключать рабочий день и выходной. Изменения сохраняются автоматически.</p>
-      <div class="weekday-row"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
-      <div class="calendar" id="scheduleCalendar"></div>
-      <div class="legend"><span><i class="dot planned"></i> Рабочий день</span><span><i class="dot off"></i> Выходной</span></div>
-    </section>
-
-    <section class="panel">
-      <div class="section-title">
-        <div><span class="eyebrow">02 / КАЛЕНДАРЬ</span><h2>Мои смены</h2></div>
-        <div class="month-nav"><button class="nav-btn" id="calendarPrev" type="button" aria-label="Предыдущий месяц">‹</button><b id="calendarMonthLabel"></b><button class="nav-btn" id="calendarNext" type="button" aria-label="Следующий месяц">›</button></div>
-      </div>
-      <div class="weekday-row"><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span><span>Вс</span></div>
-      <div class="calendar" id="workCalendar"></div>
-      <div class="legend">
-        <span><i class="dot done"></i> Отработана</span>
-        <span><i class="dot planned"></i> Запланирована</span>
-        <span><i class="dot missed"></i> Пропущена</span>
-      </div>
-      <div id="selectedDay" class="selected-day">Выбери дату в календаре, чтобы посмотреть смену.</div>
-    </section>
-
-    <section class="panel" id="shiftPanel">
-      <div class="section-title"><div><span class="eyebrow">03 / ЗАПИСЬ</span><h2 id="formTitle">Смена</h2></div><button class="text-button hidden" id="cancelEdit" type="button">Отмена</button></div>
-      <div id="plannedPrompt" class="planned-prompt hidden">
-        <b>Сегодня по графику рабочий день.</b>
-        <span>Заполни смену или отметь, что она не состоялась.</span>
-        <button class="secondary" id="markMissed" type="button">Смены не было</button>
-      </div>
-      <form id="shiftForm">
-        <div class="field-grid">
-          <label>Дата смены<input id="shiftDate" type="date" required></label>
-          <label>Начало<input id="startTime" type="time" value="11:00" required></label>
-          <label>Окончание<input id="endTime" type="time" value="23:00" required></label>
-        </div>
-        <div class="quick-block">
-          <span class="quick-label">Быстрое время прихода</span>
-          <div class="quick-options" id="startQuick">
-            <button type="button" data-time="10:30">10:30</button><button type="button" data-time="11:00">11:00</button><button type="button" data-time="11:30">11:30</button><button type="button" data-custom>Своё время</button>
-          </div>
-          <span class="quick-label">Быстрое время ухода</span>
-          <div class="quick-options" id="endQuick">
-            <button type="button" data-time="23:00">23:00</button><button type="button" data-time="23:30">23:30</button><button type="button" data-time="00:00">00:00</button><button type="button" data-custom>Своё время</button>
-          </div>
-        </div>
-        <div class="tip-grid">
-          <label>Личные чаевые <small>Сколько чаевых заработал лично</small><div class="input-wrap"><input id="personalTips" type="number" min="0" step="0.01" placeholder="0"></div></label>
-          <label>Фактически получил <small>Сколько реально получил из общего пула</small><div class="input-wrap"><input id="actualTips" type="number" min="0" step="0.01" placeholder="0"></div></label>
-        </div>
-        <label>Заметка <input id="note" type="text" maxlength="120" placeholder="Например: вечерняя смена"></label>
-        <div class="preview" id="preview">Продолжительность: <b>12 ч 00 мин</b></div>
-        <button class="primary" type="submit" id="saveShiftBtn">＋ Сохранить смену</button>
-      </form>
-    </section>
-
-    <section class="panel">
-      <div class="section-title"><div><span class="eyebrow">04 / ИСТОРИЯ</span><h2>Записи</h2></div><button class="text-button" id="exportBtn" type="button">Экспорт CSV ↓</button></div>
-      <div id="shiftList" class="shift-list"><div class="empty">Пока смен нет.</div></div>
-    </section>
-    <footer>Данные хранятся на этом устройстве в браузере. На следующем этапе добавим полноценные архивы.</footer>
-  </main>
-  <script src="./app.js"></script>
-</body>
-</html>
+<div id="updateBanner" class="update-banner hidden"><span>Доступна новая версия приложения</span><button id="applyUpdate">Обновить</button></div>
+<header class="top"><div class="brand-mark">✦</div><div class="brand"><small>ЛИЧНЫЙ УЧЁТ</small><h1>Waiter Shift</h1><p id="monthName"></p></div><div id="saveStatus" class="save-status">Сохранено</div></header>
+<main>
+<section id="page-home" class="tab-page active">
+ <section class="hero-card"><div class="hero-top"><span>РАЗНИЦА ЧАЕВЫХ ЗА МЕСЯЦ</span><span class="spark">✦</span></div><div id="difference" class="difference neutral">0 ₽</div><div id="differenceMood" class="mood">Чаевые совпадают</div><button id="toggleDetails" class="details-toggle">Показать суммы и часы ↓</button><div id="monthDetails" class="month-details hidden"><div><small>Личные чаевые</small><b id="personalMonth">0 ₽</b></div><div><small>Фактические чаевые</small><b id="actualMonth">0 ₽</b></div><div><small>Отработано</small><b id="hoursMonth">0 ч</b></div></div></section>
+ <section class="section-block"><div class="section-head"><div><small>КАЛЕНДАРЬ</small><h2>Мои смены</h2></div><div class="month-controls"><button id="calendarPrev">‹</button><b id="calendarLabel"></b><button id="calendarNext">›</button></div></div><div class="weekdays"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div><div id="calendar" class="calendar"></div><div class="legend"><span><i class="completed-dot"></i>Отработана</span><span><i class="planned-dot"></i>Запланирована</span><span><i class="missed-dot"></i>Пропущена</span></div><div id="selectedDay" class="selected-day"></div></section>
+ <button id="toggleSchedule" class="schedule-toggle">График работы ＋</button><section id="schedulePanel" class="section-block hidden"><div class="section-head"><div><small>ПЛАНИРОВАНИЕ</small><h2>Рабочие дни</h2></div><div class="month-controls"><button id="schedulePrev">‹</button><b id="scheduleLabel"></b><button id="scheduleNext">›</button></div></div><p class="muted">Нажимай на даты, чтобы отметить рабочие дни. Повторное нажатие снимает отметку.</p><div class="weekdays"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div><div id="scheduleCalendar" class="calendar schedule-calendar"></div></section>
+ <section id="shiftFormWrap" class="section-block hidden"><div class="section-head"><div><small>ЗАПИСЬ</small><h2 id="formTitle">Новая смена</h2></div><button id="cancelEdit" class="link-btn hidden">Отмена</button></div><form id="shiftForm"><div class="form-grid"><label>Дата<input id="shiftDate" type="date" required></label><label>Приход<input id="startTime" type="time" value="11:00" required></label><label>Уход<input id="endTime" type="time" value="23:00" required></label></div><div id="durationPreview" class="duration-preview"></div><div class="tips-grid"><label>Личные чаевые, ₽<input id="personalTips" type="number" min="0" step="1" placeholder="0"></label><label>Фактически получил, ₽<input id="actualTips" type="number" min="0" step="1" placeholder="0"></label></div><label>Заметка<input id="note" type="text" maxlength="160" placeholder="Необязательно"></label><button class="primary-btn full" type="submit">＋ Сохранить смену</button></form></section>
+ <section class="section-block"><div class="section-head"><div><small>ИСТОРИЯ</small><h2>Последние смены</h2></div><button id="exportCSV" class="link-btn">CSV ↓</button></div><div id="history"></div></section>
+</section>
+<section id="page-stats" class="tab-page"><div class="page-title"><small>АНАЛИТИКА</small><h2>Статистика</h2></div><div class="month-controls stats-controls"><button id="statsPrev">‹</button><b id="statsMonth"></b><button id="statsNext">›</button></div><div class="stat-grid"><div class="stat-card"><small>Личные чаевые</small><b id="statPersonal">0 ₽</b></div><div class="stat-card"><small>Фактические</small><b id="statActual">0 ₽</b></div><div class="stat-card accent"><small>Разница</small><b id="statDiff">0 ₽</b></div><div class="stat-card"><small>Отработано</small><b id="statHours">0 ч</b></div><div class="stat-card"><small>Количество смен</small><b id="statCount">0</b></div></div><div class="section-block"><div class="section-head"><div><small>ДИНАМИКА</small><h2>Чаевые по месяцам</h2></div></div><div class="chart-legend"><span>Личные</span><span>Фактические</span></div><div id="bars" class="bars-chart"></div></div><div class="section-block"><small>СРАВНЕНИЕ</small><h2>Два месяца</h2><div class="compare-selects"><select id="compareA"></select><select id="compareB"></select></div><div class="compare-header"><span>Показатель</span><b>Месяц 1</b><b>Месяц 2</b></div><div id="compareRows"></div></div></section>
+<section id="page-archive" class="tab-page"><div class="page-title"><small>БЕЗОПАСНОСТЬ ДАННЫХ</small><h2>Архив</h2></div><div class="section-block"><div class="archive-icon">▣</div><h2>Резервная копия</h2><p id="archiveCount" class="muted"></p><p class="muted">Сохрани JSON-файл со сменами и графиком. Храни копию отдельно от телефона.</p><button id="backupBtn" class="primary-btn full">Сохранить полный архив</button></div><div class="section-block"><h2>Восстановить архив</h2><p class="muted">Можно заменить текущие данные или объединить записи без дубликатов.</p><input id="restoreFile" type="file" accept="application/json,.json" class="file-input"><input id="restoreMode" type="hidden" value="replace"><div class="actions"><button id="restoreReplace" class="soft-btn">Полная замена</button><button id="restoreMerge" class="soft-btn">Объединить</button></div></div></section>
+<section id="page-more" class="tab-page"><div class="page-title"><small>ПРИЛОЖЕНИЕ</small><h2>Ещё</h2></div><div class="section-block"><h2>О приложении</h2><p class="muted">Waiter Shift 2.0 · учёт чаевых и рабочего времени.</p><p class="muted">Данные хранятся локально в браузере на этом устройстве. Резервные копии нужно сохранять отдельно.</p></div><div class="section-block"><button id="exportCSV2" class="soft-btn full">Экспорт смен в CSV</button></div></section>
+</main>
+<nav class="bottom-nav"><button data-tab="home" class="active"><span>⌂</span>Главная</button><button data-tab="stats"><span>▥</span>Статистика</button><button data-tab="archive"><span>▣</span>Архив</button><button data-tab="more"><span>⋯</span>Ещё</button></nav>
+<script src="./app.js"></script><script>document.getElementById('exportCSV2')?.addEventListener('click',()=>document.getElementById('exportCSV').click());</script>
+</body></html>
