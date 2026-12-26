@@ -11,7 +11,7 @@ let shifts = safeParse('waiter-shifts-v1', []);
 let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
-const APP_VERSION='4.2.0', BUILD_NUMBER='420', ARCHIVE_SCHEMA=3;
+const APP_VERSION='4.2.1', BUILD_NUMBER='421', ARCHIVE_SCHEMA=3;
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `ws-${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
 const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
 const validDateKey = v => { if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false; const [y,m,d]=v.split('-').map(Number); const x=new Date(y,m-1,d); return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d; };
@@ -281,10 +281,13 @@ $('shiftForm').addEventListener('submit',e=>{
   if(wasNew)offerBackup();
  }catch(err){console.error('Shift save failed',err);alert('Не удалось сохранить смену: '+(err?.message||'неизвестная ошибка'));}
 });
+let backupOfferTimer=null;
 function offerBackup(){
  const offer=$('backupOffer');if(!offer)return;
+ clearTimeout(backupOfferTimer);
  offer.classList.remove('hidden');
  offer.scrollIntoView({behavior:'smooth',block:'nearest'});
+ backupOfferTimer=setTimeout(()=>offer.classList.add('hidden'),15000);
 }
 function syncQuickTimeSelection(target){
  const input=$(target);
@@ -295,7 +298,8 @@ function syncQuickTimeSelection(target){
  });
 }
 function syncAllQuickTimes(){syncQuickTimeSelection('startTime');syncQuickTimeSelection('endTime');}
-$('backupOfferBtn')?.addEventListener('click',()=>downloadJSON());$('dismissBackupOffer')?.addEventListener('click',()=> $('backupOffer').classList.add('hidden'));
+$('backupOfferBtn')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);downloadJSON();});
+$('dismissBackupOffer')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);$('backupOffer').classList.add('hidden');});
 $('cancelEdit').onclick=closeForm;
 $('startTime').oninput=()=>{preview();syncQuickTimeSelection('startTime');};
 $('endTime').oninput=()=>{preview();syncQuickTimeSelection('endTime');};
@@ -315,9 +319,28 @@ $('toggleDetails').onclick=()=>{$('monthDetails').classList.toggle('hidden');$('
 $('toggleSchedule').onclick=()=>{$('schedulePanel').classList.toggle('hidden');$('toggleSchedule').textContent=$('schedulePanel').classList.contains('hidden')?'График работы ＋':'Свернуть график работы −';};
 $('exportCSV').onclick=()=>{const rows=[['Дата','Начало','Окончание','Минуты','Личные чаевые','Фактические чаевые','Заметка'],...shifts.map(s=>[s.date,s.start,s.end,shiftMins(s),s.personal,s.actual,s.note])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='waiter-shift.csv';a.click();};
 $('backupBtn').addEventListener('click',()=>{downloadJSON();});
-$('restoreReplace').addEventListener('click',()=>{$('restoreMode').value='replace';$('restoreFile').click();});
-$('restoreMerge').addEventListener('click',()=>{$('restoreMode').value='merge';$('restoreFile').click();});
-$('restoreFile').addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];const mode=$('restoreMode').value;if(file)importJSON(file,mode);e.target.value='';});
+let pendingRestoreFile=null;
+$('restoreFile').addEventListener('change',e=>{
+ const file=e.target.files&&e.target.files[0];
+ pendingRestoreFile=file||null;
+ $('restoreChoice').classList.toggle('hidden',!pendingRestoreFile);
+ $('restoreSelectedName').textContent=pendingRestoreFile?`Выбран файл: ${pendingRestoreFile.name}`:'';
+ e.target.value='';
+});
+$('chooseRestoreFile').addEventListener('click',()=>$('restoreFile').click());
+$('restoreReplace').addEventListener('click',()=>{
+ if(!pendingRestoreFile)return;
+ const file=pendingRestoreFile;pendingRestoreFile=null;$('restoreChoice').classList.add('hidden');
+ importJSON(file,'replace');
+});
+$('restoreMerge').addEventListener('click',()=>{
+ if(!pendingRestoreFile)return;
+ const file=pendingRestoreFile;pendingRestoreFile=null;$('restoreChoice').classList.add('hidden');
+ importJSON(file,'merge');
+});
+$('cancelRestore').addEventListener('click',()=>{
+ pendingRestoreFile=null;$('restoreChoice').classList.add('hidden');$('restoreSelectedName').textContent='';
+});
 $('compareA').onchange=e=>{compareA=e.target.value;renderStats();};$('compareB').onchange=e=>{compareB=e.target.value;renderStats();};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 if('serviceWorker'in navigator){window.addEventListener('load',async()=>{try{const reg=await navigator.serviceWorker.register('./sw.js');if(reg.waiting)$('updateBanner').classList.remove('hidden');reg.addEventListener('updatefound',()=>{const w=reg.installing;w?.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)$('updateBanner').classList.remove('hidden');});});setInterval(()=>reg.update().catch(()=>{}),60*60*1000);}catch(e){console.warn('SW registration failed',e);}});navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload());}

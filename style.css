@@ -145,3 +145,15 @@
 #shiftForm .quick-times{display:grid;width:100%;max-width:100%;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 #shiftForm .quick-times button{width:100%;max-width:100%;min-width:0;padding:8px 2px;white-space:nowrap}
 @media(max-width:360px){#shiftForm .tips-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Waiter Shift 4.2.1: consistent focus treatment on iOS */
+#shiftForm input:focus,#shiftForm select:focus,#shiftForm textarea:focus{
+ outline:0!important;
+ border-color:#b7a0ff!important;
+ box-shadow:0 0 0 2px rgba(183,160,255,.28)!important;
+ -webkit-tap-highlight-color:transparent;
+}
+#shiftForm input[type=number]:focus{accent-color:#b7a0ff}
+.restore-choice{margin-top:14px;padding:12px;border:1px solid #554777;border-radius:12px;background:rgba(183,160,255,.07)}
+.restore-choice .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.restore-choice .muted{overflow-wrap:anywhere}
