@@ -1,4 +1,4 @@
-const CACHE='waiter-shift-v4.2.6-build426';
+const CACHE='waiter-shift-v4.2.7-build427';
 const SHELL=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon-180.png'];
 
 self.addEventListener('install',event=>{

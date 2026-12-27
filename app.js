@@ -119,10 +119,16 @@ function openForm(key,edit=false){
  const s=edit?getShift(key):null;editingId=s?.id??null;
  $('shiftDate').value=s?.date||key;$('startTime').value=s?.start||'11:00';$('endTime').value=s?.end||'23:00';
  $('personalTips').value=s?.personal??'';$('actualTips').value=s?.actual??'';$('note').value=s?.note||'';
- $('formTitle').textContent=edit?'Редактировать смену':'Новая смена';$('cancelEdit').classList.toggle('hidden',!edit);
+ $('formTitle').textContent=edit?'Редактировать смену':'Новая смена';$('cancelEdit').classList.remove('hidden');
  $('shiftFormWrap').classList.remove('hidden');$('shiftFormWrap').scrollIntoView({behavior:'smooth',block:'start'});preview();syncAllQuickTimes();
 }
-function closeForm(){$('shiftFormWrap').classList.add('hidden');editingId=null;}
+function closeForm(){
+ $('shiftFormWrap').classList.add('hidden');
+ editingId=null;
+ $('shiftForm').reset();
+ $('startTime').value='11:00';$('endTime').value='23:00';
+ preview();syncAllQuickTimes();
+}
 function preview(){$('durationPreview').textContent='Продолжительность: '+durationText(minsBetween($('startTime').value||'11:00',$('endTime').value||'23:00'));}
 function renderSchedule(){
  const [y,m]=scheduleMonth.split('-').map(Number),first=new Date(y,m-1,1),off=(first.getDay()+6)%7,n=new Date(y,m,0).getDate();$('scheduleLabel').textContent=monthLabel(scheduleMonth);
@@ -166,13 +172,12 @@ function renderStats(){
  ].map(([label,av,bv])=>`<div class="compare-row"><span>${label}</span><b>${av}</b><b>${bv}</b></div>`).join('');
 }
 function switchTab(tab){
- const keepY=window.scrollY||document.documentElement.scrollTop||0;
  activeTab=tab;
  document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id==='page-'+tab));
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
  if(tab==='stats')renderStats();
  if(tab==='archive')renderArchive();
- requestAnimationFrame(()=>{window.scrollTo({top:keepY,left:0,behavior:'auto'});});
+ window.scrollTo(0,0);
 }
 function renderArchive(){$('archiveCount').textContent=`Смен в архиве: ${shifts.length}`;$('archiveSchema').textContent=`Формат архива: ${ARCHIVE_SCHEMA}`;}
 function makeArchivePayload(){
