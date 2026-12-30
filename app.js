@@ -11,7 +11,7 @@ let shifts = safeParse('waiter-shifts-v1', []);
 let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
-const APP_VERSION='4.2.9', BUILD_NUMBER='429', ARCHIVE_SCHEMA=3;
+const APP_VERSION='4.3.0', BUILD_NUMBER='430', ARCHIVE_SCHEMA=3;
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `ws-${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
 const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
 const validDateKey = v => { if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false; const [y,m,d]=v.split('-').map(Number); const x=new Date(y,m-1,d); return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d; };
@@ -60,7 +60,7 @@ function persistState(nextShifts,nextSchedule){
   localStorage.setItem('waiter-schedule-v1',nextScheduleJSON);
   if(localStorage.getItem('waiter-shifts-v1')!==nextShiftsJSON || localStorage.getItem('waiter-schedule-v1')!==nextScheduleJSON) throw Error('Проверка сохранения не пройдена');
   try{
-   const backup={format:'waiter-shift-auto-backup-v1',version:'4.2.9',savedAt:new Date().toISOString(),shifts:nextShifts,schedule:nextSchedule};
+   const backup={format:'waiter-shift-auto-backup-v1',version:'4.3.0',savedAt:new Date().toISOString(),shifts:nextShifts,schedule:nextSchedule};
    localStorage.setItem('waiter-auto-backup-v1',JSON.stringify(backup));
    const backupStatus=$('autoBackupStatus');
    if(backupStatus)backupStatus.textContent='Автокопия обновлена: '+new Date(backup.savedAt).toLocaleString();
@@ -129,7 +129,7 @@ function openForm(key,edit=false){
  const s=edit?getShift(key):null;editingId=s?.id??null;
  $('shiftDate').value=s?.date||key;$('startTime').value=s?.start||'11:00';$('endTime').value=s?.end||'23:00';
  $('personalTips').value=s?.personal??'';$('actualTips').value=s?.actual??'';$('note').value=s?.note||'';
- $('formTitle').textContent=edit?'Редактировать смену':'Новая смена';$('cancelEdit').classList.remove('hidden');
+ $('formTitle').textContent=edit?'Редактировать смену':'Новая смена';
  $('shiftFormWrap').classList.remove('hidden');$('shiftFormWrap').scrollIntoView({behavior:'smooth',block:'start'});preview();syncAllQuickTimes();
 }
 function closeForm(){
@@ -324,7 +324,6 @@ function syncAllQuickTimes(){syncQuickTimeSelection('startTime');syncQuickTimeSe
 $('backupOfferBtn')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);downloadJSON();});
 $('dismissBackupOffer')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);$('backupOffer').classList.add('hidden');});
 
-$('cancelEdit').onclick=closeForm;
 $('cancelNew').onclick=closeForm;
 
 $('startTime').oninput=()=>{preview();syncQuickTimeSelection('startTime');};
@@ -343,7 +342,9 @@ $('schedulePrev').onclick=()=>{let d=parseDate(scheduleMonth+'-01');d.setMonth(d
 $('scheduleNext').onclick=()=>{let d=parseDate(scheduleMonth+'-01');d.setMonth(d.getMonth()+1);scheduleMonth=monthKey(dateKey(d));renderSchedule();};
 $('toggleDetails').onclick=()=>{$('monthDetails').classList.toggle('hidden');$('toggleDetails').textContent=$('monthDetails').classList.contains('hidden')?'Показать суммы и часы ↓':'Скрыть суммы и часы ↑';};
 $('toggleSchedule').onclick=()=>{$('schedulePanel').classList.toggle('hidden');$('toggleSchedule').textContent=$('schedulePanel').classList.contains('hidden')?'График работы ＋':'Свернуть график работы −';};
-$('exportCSV').onclick=()=>{const rows=[['Дата','Начало','Окончание','Минуты','Личные чаевые','Фактические чаевые','Заметка'],...shifts.map(s=>[s.date,s.start,s.end,shiftMins(s),s.personal,s.actual,s.note])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='waiter-shift.csv';a.click();};
+function exportCSV(){const rows=[['Дата','Начало','Окончание','Минуты','Личные чаевые','Фактические чаевые','Заметка'],...shifts.map(s=>[s.date,s.start,s.end,shiftMins(s),s.personal,s.actual,s.note])];const csv='\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='waiter-shift.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+$('exportCSV2').onclick=exportCSV;
+$('tipsMatchBtn').onclick=()=>{$('actualTips').value=$('personalTips').value||'0';$('actualTips').dispatchEvent(new Event('input',{bubbles:true}));};
 $('backupBtn').addEventListener('click',()=>{downloadJSON();});
 let pendingRestoreFile=null;
 $('restoreFile').addEventListener('change',e=>{
@@ -391,7 +392,7 @@ renderHome();renderSchedule();renderStats();renderArchive();preview();
 try{
  if(!localStorage.getItem('waiter-auto-backup-v1')){
   localStorage.setItem('waiter-auto-backup-v1',JSON.stringify({
-   format:'waiter-shift-auto-backup-v1',version:'4.2.9',savedAt:new Date().toISOString(),shifts,schedule
+   format:'waiter-shift-auto-backup-v1',version:'4.3.0',savedAt:new Date().toISOString(),shifts,schedule
   }));
  }
 }catch(error){console.warn('Waiter Shift: initial auto-backup unavailable',error);}
