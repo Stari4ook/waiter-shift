@@ -302,9 +302,3 @@ body {
 @supports (height: 100dvh) {
   body { min-height: 100dvh; }
 }
-
-/* Yandex Disk test backup */
-.cloud-backup-panel{display:flex;flex-direction:column;gap:12px}
-.cloud-token-label{display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:600}
-.cloud-token-label input{width:100%;min-width:0;padding:13px 14px;border:1px solid var(--line,#393747);border-radius:13px;background:var(--surface,#171622);color:inherit;font:inherit;font-size:16px}
-#yandexSyncStatus{display:block;line-height:1.45}
