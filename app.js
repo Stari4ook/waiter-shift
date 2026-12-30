@@ -59,6 +59,16 @@ function persistState(nextShifts,nextSchedule){
   localStorage.setItem('waiter-shifts-v1',nextShiftsJSON);
   localStorage.setItem('waiter-schedule-v1',nextScheduleJSON);
   if(localStorage.getItem('waiter-shifts-v1')!==nextShiftsJSON || localStorage.getItem('waiter-schedule-v1')!==nextScheduleJSON) throw Error('Проверка сохранения не пройдена');
+  try{
+   const backup={format:'waiter-shift-auto-backup-v1',version:'4.2.8',savedAt:new Date().toISOString(),shifts:nextShifts,schedule:nextSchedule};
+   localStorage.setItem('waiter-auto-backup-v1',JSON.stringify(backup));
+   const backupStatus=$('autoBackupStatus');
+   if(backupStatus)backupStatus.textContent='Автокопия обновлена: '+new Date(backup.savedAt).toLocaleString();
+  }catch(backupError){
+   console.warn('Waiter Shift: автоматическая копия не обновилась',backupError);
+   const backupStatus=$('autoBackupStatus');
+   if(backupStatus)backupStatus.textContent='Не удалось обновить автокопию. Проверь свободное место.';
+  }
   $('saveStatus').textContent='Сохранено';
   return true;
  }catch(err){
@@ -313,7 +323,21 @@ function syncQuickTimeSelection(target){
 function syncAllQuickTimes(){syncQuickTimeSelection('startTime');syncQuickTimeSelection('endTime');}
 $('backupOfferBtn')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);downloadJSON();});
 $('dismissBackupOffer')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);$('backupOffer').classList.add('hidden');});
+
+function downloadAutoBackup(){
+ const raw=localStorage.getItem('waiter-auto-backup-v1');
+ if(!raw){alert('Автоматическая копия пока не создана. Сохрани хотя бы одну смену.');return;}
+ const blob=new Blob([raw],{type:'application/json'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;a.download='waiter-shift-auto-backup.json';
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 $('cancelEdit').onclick=closeForm;
+$('cancelNew').onclick=closeForm;
+$('downloadAutoBackup').onclick=downloadAutoBackup;
 $('startTime').oninput=()=>{preview();syncQuickTimeSelection('startTime');};
 $('endTime').oninput=()=>{preview();syncQuickTimeSelection('endTime');};
 document.querySelectorAll('[data-time-target]').forEach(btn=>btn.addEventListener('click',()=>{
@@ -375,3 +399,29 @@ if('serviceWorker' in navigator){
 }
 $('applyUpdate').onclick=async()=>{const reg=await navigator.serviceWorker.getRegistration();if(reg?.waiting){reg.waiting.postMessage({type:'SKIP_WAITING'});}else{location.reload();}};
 renderHome();renderSchedule();renderStats();renderArchive();preview();
+try{
+ if(!localStorage.getItem('waiter-auto-backup-v1')){
+  localStorage.setItem('waiter-auto-backup-v1',JSON.stringify({
+   format:'waiter-shift-auto-backup-v1',version:'4.2.8',savedAt:new Date().toISOString(),shifts,schedule
+  }));
+ }
+}catch(error){console.warn('Waiter Shift: initial auto-backup unavailable',error);}
+
+
+// Keep the bottom bar aligned with the actually visible viewport in mobile browsers.
+(function keepBottomNavInVisualViewport(){
+ const nav=document.querySelector('.bottom-nav');
+ if(!nav)return;
+ const sync=()=>{
+  const vv=window.visualViewport;
+  const bottomGap=vv?Math.max(0,window.innerHeight-(vv.height+vv.offsetTop)):0;
+  nav.style.setProperty('--waiter-nav-bottom',bottomGap+'px');
+ };
+ sync();
+ window.addEventListener('resize',sync,{passive:true});
+ window.addEventListener('orientationchange',()=>setTimeout(sync,80),{passive:true});
+ if(window.visualViewport){
+  window.visualViewport.addEventListener('resize',sync,{passive:true});
+  window.visualViewport.addEventListener('scroll',sync,{passive:true});
+ }
+})();
