@@ -11,7 +11,7 @@ let shifts = safeParse('waiter-shifts-v1', []);
 let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
-const APP_VERSION='4.2.5', BUILD_NUMBER='425', ARCHIVE_SCHEMA=3;
+const APP_VERSION='4.3.0', BUILD_NUMBER='430', ARCHIVE_SCHEMA=3;
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `ws-${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
 const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
 const validDateKey = v => { if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false; const [y,m,d]=v.split('-').map(Number); const x=new Date(y,m-1,d); return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d; };
@@ -52,6 +52,56 @@ const shiftMins = s => Number(s.mins)||minsBetween(s.start,s.end);
 const getShift = key => shifts.find(s=>s.date===key);
 const planned = key => schedule[key]===true;
 const missed = key => schedule[key+'__missed']===true;
+
+const YANDEX_CLIENT_ID='779017cf78164c3481e5b57544bab9b7';
+const YANDEX_TOKEN_KEY='waiter-yandex-oauth-token-v1';
+let yandexSyncTimer=null, yandexSyncRunning=false, yandexSyncQueued=false;
+function yandexStatus(message){const el=$('yandexSyncStatus');if(el)el.textContent=message;}
+function getYandexToken(){try{return localStorage.getItem(YANDEX_TOKEN_KEY)||'';}catch{return '';}}
+function setYandexToken(token){try{if(token)localStorage.setItem(YANDEX_TOKEN_KEY,token);else localStorage.removeItem(YANDEX_TOKEN_KEY);return true;}catch{return false;}}
+function scheduleYandexSync(){
+ if(!getYandexToken())return;
+ clearTimeout(yandexSyncTimer);
+ yandexSyncTimer=setTimeout(()=>syncYandexBackup(false),1800);
+}
+async function syncYandexBackup(manual=true){
+ const token=getYandexToken();
+ if(!token){yandexStatus('Сначала подключи Яндекс Диск.');return false;}
+ if(yandexSyncRunning){yandexSyncQueued=true;return false;}
+ yandexSyncRunning=true;
+ if(manual)yandexStatus('Отправляю архив на Яндекс Диск…');
+ try{
+  const payload=makeArchivePayload();
+  const filename='waiter-shift-backup.json';
+  const api='https://cloud-api.yandex.net/v1/disk/resources/upload?path='+encodeURIComponent('app:/'+filename)+'&overwrite=true';
+  const linkResponse=await fetch(api,{method:'GET',headers:{Authorization:'OAuth '+token}});
+  if(!linkResponse.ok){
+   if(linkResponse.status===401){setYandexToken('');throw Error('Токен недействителен или отозван. Подключи Диск заново.');}
+   const details=await linkResponse.text().catch(()=> '');
+   throw Error('Яндекс API ответил '+linkResponse.status+(details?' · '+details.slice(0,160):''));
+  }
+  const link=await linkResponse.json();
+  if(!link.href)throw Error('Яндекс не вернул ссылку для загрузки файла.');
+  const uploadResponse=await fetch(link.href,{method:'PUT',headers:{'Content-Type':'application/json;charset=utf-8'},body:JSON.stringify(payload,null,2)});
+  if(!uploadResponse.ok)throw Error('Загрузка файла завершилась с ошибкой HTTP '+uploadResponse.status+'.');
+  const stamp=new Date().toLocaleString('ru-RU');
+  yandexStatus('Облачная копия обновлена: '+stamp);
+  return true;
+ }catch(err){
+  console.warn('Yandex Disk backup failed',err);
+  const msg=String(err?.message||err);
+  if(/Failed to fetch|NetworkError|Load failed/i.test(msg)){
+   yandexStatus('Не удалось связаться с Яндекс Диском. Возможно, браузер блокирует CORS-запрос. Локальные данные сохранены.');
+  }else{
+   yandexStatus('Облачная копия не обновлена: '+msg+' Локальные данные сохранены.');
+  }
+  return false;
+ }finally{
+  yandexSyncRunning=false;
+  if(yandexSyncQueued){yandexSyncQueued=false;scheduleYandexSync();}
+ }
+}
+
 function persistState(nextShifts,nextSchedule){
  const nextShiftsJSON=JSON.stringify(nextShifts),nextScheduleJSON=JSON.stringify(nextSchedule);
  const oldShifts=localStorage.getItem('waiter-shifts-v1'),oldSchedule=localStorage.getItem('waiter-schedule-v1');
@@ -60,7 +110,7 @@ function persistState(nextShifts,nextSchedule){
   localStorage.setItem('waiter-schedule-v1',nextScheduleJSON);
   if(localStorage.getItem('waiter-shifts-v1')!==nextShiftsJSON || localStorage.getItem('waiter-schedule-v1')!==nextScheduleJSON) throw Error('Проверка сохранения не пройдена');
   try{
-   const backup={format:'waiter-shift-auto-backup-v1',version:'4.2.8',savedAt:new Date().toISOString(),shifts:nextShifts,schedule:nextSchedule};
+   const backup={format:'waiter-shift-auto-backup-v1',version:'4.3.0',savedAt:new Date().toISOString(),shifts:nextShifts,schedule:nextSchedule};
    localStorage.setItem('waiter-auto-backup-v1',JSON.stringify(backup));
    const backupStatus=$('autoBackupStatus');
    if(backupStatus)backupStatus.textContent='Автокопия обновлена: '+new Date(backup.savedAt).toLocaleString();
@@ -70,6 +120,7 @@ function persistState(nextShifts,nextSchedule){
    if(backupStatus)backupStatus.textContent='Не удалось обновить автокопию. Проверь свободное место.';
   }
   $('saveStatus').textContent='Сохранено';
+  scheduleYandexSync();
   return true;
  }catch(err){
   try{
@@ -335,6 +386,28 @@ function downloadAutoBackup(){
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+
+$('yandexAuthorize')?.addEventListener('click',()=>{
+ const url='https://oauth.yandex.ru/authorize?response_type=token&client_id='+encodeURIComponent(YANDEX_CLIENT_ID);
+ window.open(url,'_blank','noopener');
+ yandexStatus('Разреши доступ Яндексу. На странице verification_code скопируй значение access_token из адресной строки и вставь его сюда.');
+});
+$('saveYandexToken')?.addEventListener('click',()=>{
+ const token=String($('yandexToken')?.value||'').trim();
+ if(!token){yandexStatus('Вставь OAuth-токен, полученный после подтверждения доступа.');return;}
+ if(!setYandexToken(token)){yandexStatus('Не удалось сохранить токен в этом браузере.');return;}
+ $('yandexToken').value='';
+ yandexStatus('Токен сохранён локально. Проверяю подключение…');
+ syncYandexBackup(true);
+});
+$('removeYandexToken')?.addEventListener('click',()=>{
+ setYandexToken('');
+ if($('yandexToken'))$('yandexToken').value='';
+ yandexStatus('Яндекс Диск отключён. Локальное сохранение продолжает работать.');
+});
+$('syncYandexNow')?.addEventListener('click',()=>syncYandexBackup(true));
+if(getYandexToken())yandexStatus('Яндекс Диск подключён. Проверяю облачную копию при следующем сохранении.');
+
 $('cancelEdit').onclick=closeForm;
 $('cancelNew').onclick=closeForm;
 $('downloadAutoBackup').onclick=downloadAutoBackup;
@@ -402,7 +475,7 @@ renderHome();renderSchedule();renderStats();renderArchive();preview();
 try{
  if(!localStorage.getItem('waiter-auto-backup-v1')){
   localStorage.setItem('waiter-auto-backup-v1',JSON.stringify({
-   format:'waiter-shift-auto-backup-v1',version:'4.2.8',savedAt:new Date().toISOString(),shifts,schedule
+   format:'waiter-shift-auto-backup-v1',version:'4.3.0',savedAt:new Date().toISOString(),shifts,schedule
   }));
  }
 }catch(error){console.warn('Waiter Shift: initial auto-backup unavailable',error);}
