@@ -11,7 +11,7 @@ let shifts = safeParse('waiter-shifts-v1', []);
 let schedule = safeParse('waiter-schedule-v1', {});
 if (!Array.isArray(shifts)) shifts=[];
 if (!schedule || typeof schedule!=='object' || Array.isArray(schedule)) schedule={};
-const APP_VERSION='4.2.5', BUILD_NUMBER='425', ARCHIVE_SCHEMA=3;
+const APP_VERSION='4.2.9', BUILD_NUMBER='429', ARCHIVE_SCHEMA=3;
 const makeId = () => (globalThis.crypto?.randomUUID?.() || `ws-${Date.now()}-${Math.random().toString(36).slice(2,10)}`);
 const minsBetween = (a,b) => {const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number);let n=h2*60+m2-(h1*60+m1);if(n<=0)n+=1440;return n;};
 const validDateKey = v => { if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false; const [y,m,d]=v.split('-').map(Number); const x=new Date(y,m-1,d); return x.getFullYear()===y&&x.getMonth()===m-1&&x.getDate()===d; };
@@ -60,7 +60,7 @@ function persistState(nextShifts,nextSchedule){
   localStorage.setItem('waiter-schedule-v1',nextScheduleJSON);
   if(localStorage.getItem('waiter-shifts-v1')!==nextShiftsJSON || localStorage.getItem('waiter-schedule-v1')!==nextScheduleJSON) throw Error('Проверка сохранения не пройдена');
   try{
-   const backup={format:'waiter-shift-auto-backup-v1',version:'4.2.8',savedAt:new Date().toISOString(),shifts:nextShifts,schedule:nextSchedule};
+   const backup={format:'waiter-shift-auto-backup-v1',version:'4.2.9',savedAt:new Date().toISOString(),shifts:nextShifts,schedule:nextSchedule};
    localStorage.setItem('waiter-auto-backup-v1',JSON.stringify(backup));
    const backupStatus=$('autoBackupStatus');
    if(backupStatus)backupStatus.textContent='Автокопия обновлена: '+new Date(backup.savedAt).toLocaleString();
@@ -324,20 +324,9 @@ function syncAllQuickTimes(){syncQuickTimeSelection('startTime');syncQuickTimeSe
 $('backupOfferBtn')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);downloadJSON();});
 $('dismissBackupOffer')?.addEventListener('click',()=>{clearTimeout(backupOfferTimer);$('backupOffer').classList.add('hidden');});
 
-function downloadAutoBackup(){
- const raw=localStorage.getItem('waiter-auto-backup-v1');
- if(!raw){alert('Автоматическая копия пока не создана. Сохрани хотя бы одну смену.');return;}
- const blob=new Blob([raw],{type:'application/json'});
- const url=URL.createObjectURL(blob);
- const a=document.createElement('a');
- a.href=url;a.download='waiter-shift-auto-backup.json';
- document.body.appendChild(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-
 $('cancelEdit').onclick=closeForm;
 $('cancelNew').onclick=closeForm;
-$('downloadAutoBackup').onclick=downloadAutoBackup;
+
 $('startTime').oninput=()=>{preview();syncQuickTimeSelection('startTime');};
 $('endTime').oninput=()=>{preview();syncQuickTimeSelection('endTime');};
 document.querySelectorAll('[data-time-target]').forEach(btn=>btn.addEventListener('click',()=>{
@@ -402,7 +391,7 @@ renderHome();renderSchedule();renderStats();renderArchive();preview();
 try{
  if(!localStorage.getItem('waiter-auto-backup-v1')){
   localStorage.setItem('waiter-auto-backup-v1',JSON.stringify({
-   format:'waiter-shift-auto-backup-v1',version:'4.2.8',savedAt:new Date().toISOString(),shifts,schedule
+   format:'waiter-shift-auto-backup-v1',version:'4.2.9',savedAt:new Date().toISOString(),shifts,schedule
   }));
  }
 }catch(error){console.warn('Waiter Shift: initial auto-backup unavailable',error);}
